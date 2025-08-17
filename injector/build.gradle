@@ -1,0 +1,82 @@
+plugins {
+    alias(libs.plugins.android.application)
+}
+
+android {
+    namespace  "com.bytecat.algui"
+    compileSdk  36
+
+    defaultConfig {
+        applicationId  "com.bytecat.algui"
+        minSdk  24
+        targetSdk  36
+        versionCode  1
+        versionName  "1.0"
+
+
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+        }
+    }
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+        }
+        debug {
+            minifyEnabled true
+            shrinkResources true
+            ndk {
+                abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility  JavaVersion.VERSION_11
+        targetCompatibility  JavaVersion.VERSION_11
+    }
+    externalNativeBuild {
+        cmake {
+            path  file("src/main/cpp/CMakeLists.txt")
+            version  "3.22.1"
+        }
+    }
+    dependencies {
+        implementation(project(":api"))
+    }
+}
+
+android {
+    applicationVariants.configureEach { variant ->
+        variant.outputs.configureEach { output ->
+            def assetsDir = file("${rootProject.rootDir}/app/src/main/assets")
+
+            variant.assembleProvider.get().doLast {
+                assetsDir.mkdirs()
+
+                def zipFile = output.outputFile
+                def zipFileTree = zipTree(zipFile)
+                def dexFile = zipFileTree.matching { include("classes.dex") }.singleFile
+                copy {
+                    from dexFile
+                    into assetsDir
+                    rename { "injector.dex" }
+                }
+
+                println("APK路径: ${output.outputFile}")
+
+                copy {
+                    from zipTree(zipFile).matching { include "lib/**" }
+                    into assetsDir
+                }
+
+            }
+        }
+    }
+}
+

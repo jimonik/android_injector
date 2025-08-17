@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission
+        android:name="com.bytecat.algui.PERMISSION"
+        android:protectionLevel="normal" />
+    <application
+        android:name=".AlguiHacker.MemApp"
+        android:label="IPC服务端">
+        <service
+            android:name="com.bytecat.algui.AlguiHacker.CommandService"
+            android:enabled="true"
+            android:exported="true"
+            android:process=":other"
+            android:permission="com.bytecat.algui.PERMISSION">
+            <intent-filter>
+                <action android:name="com.bytecat.algui.CommandService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".AlguiHacker.HostService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.bytecat.algui.AlguiHacker.HostService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

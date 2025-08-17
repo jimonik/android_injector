@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">注入器</string>
+    <string name="packet_name">请输入被控服务端的包名</string>
+</resources>

@@ -1,0 +1,4 @@
+<paths>
+    <external-files-path name="apk" path="." />
+    <external-cache-path name="apk" path="." />
+</paths>
