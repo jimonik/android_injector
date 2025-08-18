@@ -4,7 +4,7 @@ interface ICommandService {
     int getPid();
     int getAidlPid();
     boolean isAidlConnectApp();
-    void killSelf();
+    void killSelf(boolean onlyMainProcess);
     void bindAidlToApp();
      void setIsSecureWrites(boolean sw);// 设置安全写入启用状态
         //模块[动/静]态基址偏移内存修改

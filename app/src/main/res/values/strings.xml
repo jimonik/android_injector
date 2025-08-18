@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">注入器</string>
     <string name="packet_name">请输入被控服务端的包名</string>
+    <string name="generate_description">1，修改xml添加aidl的独立进程服务、宿主服务。\n2，根据原apk的架构编译并注入修改内存的so。\n3，注入dex包含修改内存相关native方法，aidl独立进程服务、宿主进程服务。\n4，重新打包签名编译安装。</string>
+    <string name="connect_description">1，通过ipc、根据已经注入安装的app包名相连接，此时连接的是ipc独立进程非目标app内存区域。\n2，在目标app的aidl独立进程中，通过服务绑定目标app。</string>
 </resources>

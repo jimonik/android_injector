@@ -21,31 +21,12 @@ public class CommandService extends Service {
     private static final String TAG = "emmmmmmmm";
     private ICommandService service;
     private IBinder ibinder;
-    private Handler handler = new Handler(Looper.getMainLooper());
-    private Runnable binderCheck = new Runnable() {
-        @Override
-        public void run() {
-            if(service==null){
-                unbindService(connection);
-                return;
-            }
-            if (ibinder == null || !ibinder.pingBinder()) {
-                Log.i(TAG, "binderCheck: 服务断开");
-                service = null;
-                unbindService(connection);
-            } else {
-
-                handler.postDelayed(this, 5000);
-            }
-        }
-    };
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
             ibinder =binder;
             Log.i(TAG, "宿主的ipc other进程 连接上了 宿主进程");
             service = ICommandService.Stub.asInterface(binder);
-            handler.postDelayed(binderCheck, 5000);
         }
 
         @Override
@@ -70,280 +51,471 @@ public class CommandService extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
-        unbindService(connection);
-        ibinder =null;
+       try{
+           unbindService(connection);
+           service =null;
+           ibinder =null;
+       }catch (Exception ignore){}
     }
-
     private final ICommandService.Stub binder = new ICommandService.Stub() {
         @Override
-        public void bindAidlToApp() throws RemoteException {
-
+        public void bindAidlToApp() {
+            Log.i(TAG, "onCreate: CommandService");
+            Intent intent = new Intent("com.bytecat.algui.AlguiHacker.HostService").setPackage(getPackageName());
+            bindService(intent, connection, Context.BIND_AUTO_CREATE);
         }
 
         @Override
-        public boolean isAidlConnectApp() throws RemoteException {
-            Log.i(TAG, "isAidlConnectApp: appBinder"+ ibinder);
-            Log.i(TAG, "isAidlConnectApp: hostService"+ service);
-            if(ibinder ==null){
-                return  false;
-            }
-            if(service ==null){
-                return  false;
-            }
-            if(!ibinder.pingBinder()){
-                return  false;
-            }else{
-                return  true;
+        public boolean isAidlConnectApp()  {
+            if(service==null||ibinder==null||!ibinder.pingBinder()){
+                Log.i(TAG, "getPid: 宿主进程不存在");
+                return false;
+            }else {
+                return true;
             }
         }
 
         @Override
-        public int getPid() throws RemoteException {
-            return service.getPid();
+        public void killSelf(boolean onlyMainProcess) throws RemoteException {
+            try {
+                service.killSelf(onlyMainProcess);
+            } catch (RemoteException ignore) {
+            }
+            unbindService(connection);
+            service=null;
+            ibinder=null;
+            if(!onlyMainProcess){
+               android.os.Process.killProcess(myPid());
+            }
+
         }
 
         @Override
-        public int getAidlPid() throws RemoteException {
+        public int getPid()  {
+            try {
+                return service.getPid();
+            } catch (RemoteException e) {
+                return -1;
+            }
+        }
+
+        @Override
+        public int getAidlPid()  {
             return myPid();
         }
-
-
-
-        @Override
-        public void killSelf() throws RemoteException {
-            service.killSelf();
-        }
-
-
+        
 
         @Override
-        public void setIsSecureWrites(boolean sw) throws RemoteException {
-            service.setIsSecureWrites(sw);
+        public void setIsSecureWrites(boolean sw)  {
+            try {
+                service.setIsSecureWrites(sw);
+            } catch (RemoteException ignore) {
+
+            }
         }
 
         @Override
-        public long getModuleBaseAddr(String moduleName, int headType) throws RemoteException {
-            return service.getModuleBaseAddr(moduleName,headType);
+        public long getModuleBaseAddr(String moduleName, int headType)  {
+            try {
+                return service.getModuleBaseAddr(moduleName,headType);
+            } catch (RemoteException ignore) {
+                return -1;
+            }
         }
 
         @Override
-        public long jump(long addr, int count) throws RemoteException {
-            return service.jump(addr,count);
+        public long jump(long addr, int count)  {
+            try {
+                return service.jump(addr,count);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public long jump32(long addr) throws RemoteException {
-            return service.jump32(addr);
+        public long jump32(long addr)  {
+            try {
+                return service.jump32(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public long jump64(long addr) throws RemoteException {
-            return service.jump64(addr);
+        public long jump64(long addr)  {
+            try {
+                return service.jump64(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public int setMemoryAddrValue(String value, long addr, int type, boolean isFree) throws RemoteException {
-            return service.setMemoryAddrValue(value,addr,type,isFree);
+        public int setMemoryAddrValue(String value, long addr, int type, boolean isFree)  {
+            try {
+                return service.setMemoryAddrValue(value,addr,type,isFree);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public String getMemoryAddrData(long addr, int type) throws RemoteException {
-            return service.getMemoryAddrData(addr,type);
+        public String getMemoryAddrData(long addr, int type)  {
+            try {
+                return service.getMemoryAddrData(addr,type);
+            } catch (RemoteException e) {
+                return "";
+            }
         }
 
         @Override
-        public int getDword(long addr) throws RemoteException {
-            return service.getDword(addr);
+        public int getDword(long addr)  {
+            try {
+                return service.getDword(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public float getFloat(long addr) throws RemoteException {
-            return service.getFloat(addr);
+        public float getFloat(long addr)  {
+            try {
+                return service.getFloat(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public double getDouble(long addr) throws RemoteException {
-            return service.getDouble(addr);
+        public double getDouble(long addr)  {
+            try {
+                return service.getDouble(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public long getQword(long addr) throws RemoteException {
-            return service.getQword(addr);
+        public long getQword(long addr)  {
+            try {
+                return service.getQword(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public int getWord(long addr) throws RemoteException {
-            return service.getWord(addr);
+        public int getWord(long addr)  {
+            try {
+                return service.getWord(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public byte getByte(long addr) throws RemoteException {
-            return service.getByte(addr);
+        public byte getByte(long addr)  {
+            try {
+                return service.getByte(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public String getString(long addr) throws RemoteException {
-            return service.getString(addr);
+        public String getString(long addr)  {
+            try {
+                return service.getString(addr);
+            } catch (RemoteException e) {
+                return "";
+            }
         }
 
         @Override
-        public int getDword_t(long addr) throws RemoteException {
-            return service.getDword_t(addr);
+        public int getDword_t(long addr)  {
+            try {
+                return service.getDword_t(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public float getFloat_t(long addr) throws RemoteException {
-            return service.getFloat_t(addr);
+        public float getFloat_t(long addr)  {
+            try {
+                return service.getFloat_t(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public double getDouble_t(long addr) throws RemoteException {
-            return service.getDouble_t(addr);
+        public double getDouble_t(long addr)  {
+            try {
+                return service.getDouble_t(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public long getQword_t(long addr) throws RemoteException {
-            return service.getQword_t(addr);
+        public long getQword_t(long addr)  {
+            try {
+                return service.getQword_t(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public int getWord_t(long addr) throws RemoteException {
-            return service.getWord_t(addr);
+        public int getWord_t(long addr)  {
+            try {
+                return service.getWord_t(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public byte getByte_t(long addr) throws RemoteException {
-            return service.getByte_t(addr);
+        public byte getByte_t(long addr)  {
+            try {
+                return service.getByte_t(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public String getString_t(long startAddr) throws RemoteException {
-            return service.getString_t(startAddr);
+        public String getString_t(long startAddr)  {
+            try {
+                return service.getString_t(startAddr);
+            } catch (RemoteException e) {
+                return "";
+            }
         }
 
         @Override
-        public void setMemoryArea(int memoryArea) throws RemoteException {
-            service.setMemoryArea(memoryArea);
+        public void setMemoryArea(int memoryArea)  {
+            try {
+                service.setMemoryArea(memoryArea);
+            } catch (RemoteException ignore) {
+
+            }
         }
 
         @Override
-        public long[] MemorySearch(String value, int type) throws RemoteException {
-            return service.MemorySearch(value,type);
+        public long[] MemorySearch(String value, int type)  {
+            try {
+                return service.MemorySearch(value,type);
+            } catch (RemoteException e) {
+                return new long[]{};
+            }
         }
 
         @Override
-        public long[] MemorySearchRange(String value, int type) throws RemoteException {
-            return service.MemorySearchRange(value,type);
+        public long[] MemorySearchRange(String value, int type)  {
+            try {
+                return service.MemorySearchRange(value,type);
+            } catch (RemoteException e) {
+                return new long[]{};
+            }
         }
 
         @Override
-        public long[] MemorySearchUnited(String value, int type) throws RemoteException {
-            return service.MemorySearchUnited(value,type);
+        public long[] MemorySearchUnited(String value, int type)  {
+            try {
+                return service.MemorySearchUnited(value,type);
+            } catch (RemoteException e) {
+                return new long[]{};
+            }
         }
 
         @Override
-        public long[] ImproveOffset(String value, int type, long offset) throws RemoteException {
-            return service.ImproveOffset(value,type,offset);
+        public long[] ImproveOffset(String value, int type, long offset)  {
+            try {
+                return service.ImproveOffset(value,type,offset);
+            } catch (RemoteException e) {
+                return new long[]{};
+            }
         }
 
         @Override
-        public long[] ImproveOffsetRange(String value, int type, long offset) throws RemoteException {
-            return service.ImproveOffsetRange(value,type,offset);
+        public long[] ImproveOffsetRange(String value, int type, long offset)  {
+            try {
+                return service.ImproveOffsetRange(value,type,offset);
+            } catch (RemoteException e) {
+                return new long[]{};
+            }
         }
 
         @Override
-        public long[] ImproveOffsetUnited(String value, int type, long offset) throws RemoteException {
-            return service.ImproveOffsetUnited(value,type,offset);
+        public long[] ImproveOffsetUnited(String value, int type, long offset)  {
+            try {
+                return service.ImproveOffsetUnited(value,type,offset);
+            } catch (RemoteException e) {
+                return new long[]{};
+            }
         }
 
         @Override
-        public long[] ImproveValue(String value, int type) throws RemoteException {
-            return service.ImproveValue(value,type);
+        public long[] ImproveValue(String value, int type)  {
+            try {
+                return service.ImproveValue(value,type);
+            } catch (RemoteException e) {
+                return new long[]{};
+            }
         }
 
         @Override
-        public int MemoryOffsetWrite(String value, int type, long offset, boolean isFree) throws RemoteException {
-            return service.MemoryOffsetWrite(value,type,offset,isFree);
+        public int MemoryOffsetWrite(String value, int type, long offset, boolean isFree)  {
+            try {
+                return service.MemoryOffsetWrite(value,type,offset,isFree);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public int getResultCount() throws RemoteException {
-            return service.getResultCount();
+        public int getResultCount()  {
+            try {
+                return service.getResultCount();
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public long[] getResultList() throws RemoteException {
-            return service.getResultList();
+        public long[] getResultList()  {
+            try {
+                return service.getResultList();
+            } catch (RemoteException e) {
+                return new long[]{};
+            }
         }
 
         @Override
-        public int printResultListToFile(String filePath) throws RemoteException {
-            return service.printResultListToFile(filePath);
+        public int printResultListToFile(String filePath)  {
+            try {
+                return service.printResultListToFile(filePath);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public int clearResultList() throws RemoteException {
-            return service.clearResultList();
+        public int clearResultList()  {
+            try {
+                return service.clearResultList();
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public void setFreezeDelayMs(int delay) throws RemoteException {
-            service.setFreezeDelayMs(delay);
+        public void setFreezeDelayMs(int delay)  {
+            try {
+                service.setFreezeDelayMs(delay);
+            } catch (RemoteException ignore) {
+            }
         }
 
         @Override
-        public int getFreezeNum() throws RemoteException {
-            return service.getFreezeNum();
+        public int getFreezeNum()  {
+            try {
+                return service.getFreezeNum();
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public int addFreezeItem(String value, long addr, int type) throws RemoteException {
-            return service.addFreezeItem(value,addr,type);
+        public int addFreezeItem(String value, long addr, int type)  {
+            try {
+                return service.addFreezeItem(value,addr,type);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public int removeFreezeItem(long addr) throws RemoteException {
-            return service.removeFreezeItem(addr);
+        public int removeFreezeItem(long addr)  {
+            try {
+                return service.removeFreezeItem(addr);
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public int removeAllFreezeItem() throws RemoteException {
-            return service.removeAllFreezeItem();
+        public int removeAllFreezeItem()  {
+            try {
+                return service.removeAllFreezeItem();
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public int startAllFreeze() throws RemoteException {
-            return service.startAllFreeze();
+        public int startAllFreeze()  {
+            try {
+                return service.startAllFreeze();
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public int stopAllFreeze() throws RemoteException {
-            return service.stopAllFreeze();
+        public int stopAllFreeze()  {
+            try {
+                return service.stopAllFreeze();
+            } catch (RemoteException e) {
+                return -1;
+            }
         }
 
         @Override
-        public String getMemoryAddrMapLine(long address) throws RemoteException {
-            return service.getMemoryAddrMapLine(address);
+        public String getMemoryAddrMapLine(long address)  {
+            try {
+                return service.getMemoryAddrMapLine(address);
+            } catch (RemoteException e) {
+                return "";
+            }
         }
 
         @Override
-        public String getMapLineMemoryAreaName(String mapLine) throws RemoteException {
-            return service.getMapLineMemoryAreaName(mapLine);
+        public String getMapLineMemoryAreaName(String mapLine)  {
+            try {
+                return service.getMapLineMemoryAreaName(mapLine);
+            } catch (RemoteException e) {
+                return "";
+            }
         }
 
         @Override
-        public String getMemoryAreaIdName(int memid) throws RemoteException {
-            return service.getMemoryAreaIdName(memid);
+        public String getMemoryAreaIdName(int memid)  {
+            try {
+                return service.getMemoryAreaIdName(memid);
+            } catch (RemoteException e) {
+                return "";
+            }
         }
 
         @Override
-        public String getMemoryAreaName() throws RemoteException {
-            return service.getMemoryAreaName();
+        public String getMemoryAreaName()  {
+            try {
+                return service.getMemoryAreaName();
+            } catch (RemoteException e) {
+                return "";
+            }
         }
 
         @Override
-        public String getDataTypeName(int typeId) throws RemoteException {
-            return service.getDataTypeName(typeId);
+        public String getDataTypeName(int typeId)  {
+            try {
+                return service.getDataTypeName(typeId);
+            } catch (RemoteException e) {
+                return "";
+            }
         }
     };
 
