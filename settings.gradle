@@ -21,7 +21,7 @@ dependencyResolutionManagement {
         }
     }
 }
-rootProject.name = "algui"
+rootProject.name = "android_injector"
 include ':injector'
 include ':app'
 include ':api'
