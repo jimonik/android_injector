@@ -189,11 +189,6 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"/>
                 </LinearLayout>
-
-
-
-
-
             </LinearLayout>
             <LinearLayout
                 android:layout_margin="10dp"
@@ -209,9 +204,6 @@
                     android:padding="10dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"/>
-
-
-
                 <TextView
                     android:text="设置内存区域:"
                     android:layout_width="wrap_content"
@@ -220,7 +212,6 @@
                    android:orientation="horizontal"
                    android:layout_width="match_parent"
                    android:layout_height="wrap_content">
-
                    <Spinner
                        android:layout_weight="1"
                        android:id="@+id/mem_area_spinner"
@@ -232,7 +223,56 @@
                        android:layout_width="wrap_content"
                        android:layout_height="wrap_content"/>
                </LinearLayout>
+                <RelativeLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <Spinner
+                        android:id="@+id/mem_type_spinner"
+                        android:layout_width="wrap_content"
+                        android:layout_alignParentStart="true"
+                        android:layout_height="wrap_content"/>
+                    <EditText
+                        android:id="@+id/searchText"
+                        android:layout_width="match_parent"
+                        android:layout_toStartOf="@+id/search"
+                        android:layout_toEndOf="@+id/mem_type_spinner"
+                        android:layout_height="wrap_content"/>
+
+                    <Button
+                        android:text="搜索内存"
+                        android:layout_alignParentEnd="true"
+                        android:id="@+id/search"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"/>
+                </RelativeLayout>
+
             </LinearLayout>
+
+        <LinearLayout
+            android:layout_margin="10dp"
+            android:padding="10dp"
+            android:orientation="vertical"
+            android:background="@drawable/bg"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView
+                android:text="网络拦截"
+                android:gravity="center"
+                android:textSize="20sp"
+                android:padding="10dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"/>
+            <Button
+                android:text="启动内部vpn"
+                android:id="@+id/startVpn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+        </LinearLayout>
+            <Button
+                android:id="@+id/test"
+                android:text="test"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

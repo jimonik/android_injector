@@ -359,4 +359,13 @@ JNIEXPORT void JNICALL Java_com_bytecat_algui_AlguiHacker_AlguiNativeMemTool_ini
     sprintf(memPath, "/proc/%d/mem", pid);
     sprintf(mapsPath, "/proc/%d/maps", pid);
 }
+
+
+JNIEXPORT jstring JNICALL
+Java_com_bytecat_algui_AlguiHacker_AlguiNativeMemTool_test(JNIEnv *env, jclass clazz) {
+    pid_t pid = getpid();
+    std::string msg = "这是来自jni的返回，pid：" + std::to_string(pid);
+    return env->NewStringUTF(msg.c_str());
+}
+
 }

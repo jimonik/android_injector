@@ -1,0 +1,5 @@
+-keep class com.bytecat.algui.** { *; }
+-keep class com.jimo.api.** { *; }
+-dontwarn androidx.**
+-dontwarn kotlin.**
+-dontwarn kotlinx.**

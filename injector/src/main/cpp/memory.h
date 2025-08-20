@@ -6,7 +6,8 @@
 #include <vector>
 #include <pthread.h>
 #include <thread>
-#include <sys/mman.h> 
+#include <sys/mman.h>
+#include <string>
 using namespace std;
 //内存区域
 #define RANGE_ALL 0        // 所有内存区域  -  全部内存		

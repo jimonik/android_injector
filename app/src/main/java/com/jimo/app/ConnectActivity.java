@@ -23,13 +23,16 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.bytecat.algui.ICommandService;
+import com.jimo.api.ApiConstant;
 import com.jimo.api.MemType;
 import com.jimo.app.adp.MemTypeAdapter;
+import com.jimo.app.adp.MemTypeAreaAdapter;
 import com.jimo.app.bean.MemTypeBean;
 import com.jimo.app.databinding.ActivityConnectBinding;
 
+import java.lang.reflect.Array;
 import java.util.ArrayList;
-import java.util.Objects;
+import java.util.Arrays;
 
 
 public class ConnectActivity extends AppCompatActivity {
@@ -58,7 +61,9 @@ public class ConnectActivity extends AppCompatActivity {
             ServiceConnection.super.onNullBinding(name);
         }
     };
-    private MemTypeAdapter spinnerAdapter;
+    private MemTypeAreaAdapter memAreaAdapter;
+    private MemTypeAdapter memTypeAdapter;
+    private MemTypeBean typeBean;
 
     private void refreshStatus() {
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
@@ -114,15 +119,13 @@ public class ConnectActivity extends AppCompatActivity {
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
-
         bind.tvPidself.setText("PID:"+myPid());
-
         bind.connectAidl.setOnClickListener(v -> {
             if(bind.packetName.getText().toString().isEmpty()){
                 Toast.makeText(this, "请输入包名名", Toast.LENGTH_SHORT).show();
                 return;
             }
-            Intent intent = new Intent("com.bytecat.algui.CommandService");
+            Intent intent = new Intent(ApiConstant.CommandServiceName);
             intent.setPackage(bind.packetName.getText().toString());
             try {
                 unbindService(connection);
@@ -165,12 +168,13 @@ public class ConnectActivity extends AppCompatActivity {
                 Toast.makeText(this, "请先连接", Toast.LENGTH_SHORT).show();
             }
         });
+
         bind.memAreaSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if(service!=null){
                     try {
-                        MemTypeBean bean = spinnerAdapter.getItem(position);
+                        MemTypeBean bean = memAreaAdapter.getItem(position);
                         service.setMemoryArea(bean.value);
                         Toast.makeText(ConnectActivity.this, "已设置"+bean.name, Toast.LENGTH_SHORT).show();
                     } catch (RemoteException e) {
@@ -183,24 +187,88 @@ public class ConnectActivity extends AppCompatActivity {
             @Override
             public void onNothingSelected(AdapterView<?> parent) {}
         });
+        ArrayList<MemTypeBean>areaTypes= new ArrayList<>();
+        areaTypes.add(new MemTypeBean("全部内存",MemType.RANGE_ALL));
+        areaTypes.add(new MemTypeBean("A匿名内存",MemType.RANGE_ANONYMOUS));
+        areaTypes.add(new MemTypeBean("AS安卓共享内存",MemType.RANGE_ASHMEM));
+        areaTypes.add(new MemTypeBean("错误的内存区域",MemType.RANGE_B_BAD));
+        areaTypes.add(new MemTypeBean("C++ 未初始化的内容(CB内存)",MemType.RANGE_C_BSS));
+        areaTypes.add(new MemTypeBean("C++ 分配的内存(CA内存)",MemType.RANGE_C_ALLOC));
+        areaTypes.add(new MemTypeBean("C++ 的数据段(CD内存)",MemType.RANGE_C_DATA));
+        areaTypes.add(new MemTypeBean("C++ 堆内存(CH内存)",MemType.RANGE_C_HEAP));
+        areaTypes.add(new MemTypeBean("应用程序代码区域",MemType.RANGE_CODE_APP));
+        areaTypes.add(new MemTypeBean("系统代码区域",MemType.RANGE_CODE_SYSTEM));
+        areaTypes.add(new MemTypeBean("Java 虚拟机内存",MemType.RANGE_JAVA));
+        areaTypes.add(new MemTypeBean("Java 虚拟机堆内存",MemType.RANGE_JAVA_HEAP));
+        areaTypes.add(new MemTypeBean("栈内存区域(s内存)",MemType.RANGE_STACK));
+        areaTypes.add(new MemTypeBean("视频内存区域(v内存)",MemType.RANGE_VIDEO));
+        areaTypes.add(new MemTypeBean("其他内存区域(o内存)",MemType.RANGE_OTHER));
+        memAreaAdapter = new MemTypeAreaAdapter(this,areaTypes);
+        bind.memAreaSpinner.setAdapter(memAreaAdapter);
+
+
         ArrayList<MemTypeBean>types= new ArrayList<>();
-        types.add(new MemTypeBean("全部内存",MemType.RANGE_ALL));
-        types.add(new MemTypeBean("A匿名内存",MemType.RANGE_ANONYMOUS));
-        types.add(new MemTypeBean("AS安卓共享内存",MemType.RANGE_ASHMEM));
-        types.add(new MemTypeBean("错误的内存区域",MemType.RANGE_B_BAD));
-        types.add(new MemTypeBean("C++ 未初始化的内容(CB内存)",MemType.RANGE_C_BSS));
-        types.add(new MemTypeBean("C++ 分配的内存(CA内存)",MemType.RANGE_C_ALLOC));
-        types.add(new MemTypeBean("C++ 的数据段(CD内存)",MemType.RANGE_C_DATA));
-        types.add(new MemTypeBean("C++ 堆内存(CH内存)",MemType.RANGE_C_HEAP));
-        types.add(new MemTypeBean("应用程序代码区域",MemType.RANGE_CODE_APP));
-        types.add(new MemTypeBean("系统代码区域",MemType.RANGE_CODE_SYSTEM));
-        types.add(new MemTypeBean("Java 虚拟机内存",MemType.RANGE_JAVA));
-        types.add(new MemTypeBean("Java 虚拟机堆内存",MemType.RANGE_JAVA_HEAP));
-        types.add(new MemTypeBean("栈内存区域(s内存)",MemType.RANGE_STACK));
-        types.add(new MemTypeBean("视频内存区域(v内存)",MemType.RANGE_VIDEO));
-        types.add(new MemTypeBean("其他内存区域(o内存)",MemType.RANGE_OTHER));
-        spinnerAdapter = new MemTypeAdapter(this,types);
-        bind.memAreaSpinner.setAdapter(spinnerAdapter);
+        types.add(new MemTypeBean("BYTE",MemType.TYPE_BYTE));
+        types.add(new MemTypeBean("DOUBLE",MemType.TYPE_DOUBLE));
+        types.add(new MemTypeBean("DWORD",MemType.TYPE_DWORD));
+        types.add(new MemTypeBean("FLOAT",MemType.TYPE_FLOAT));
+        types.add(new MemTypeBean("QWORD",MemType.TYPE_QWORD));
+        types.add(new MemTypeBean("WORD",MemType.TYPE_WORD));
+
+        memTypeAdapter = new MemTypeAdapter(this,types);
+        bind.memTypeSpinner.setAdapter(memTypeAdapter);
+        bind.memTypeSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                 typeBean = memTypeAdapter.getItem(position);
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+
+            }
+        });
+        bind.search.setOnClickListener(v -> {
+            if(service!=null){
+                if(typeBean==null){
+                    Toast.makeText(ConnectActivity.this,"请先选择搜索的类型",Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                try {
+                    long[] res = service.MemorySearch(bind.searchText.getText().toString(), typeBean.value);
+                    Toast.makeText(ConnectActivity.this, Arrays.toString(res),Toast.LENGTH_SHORT).show();
+                } catch (RemoteException e) {
+                    throw new RuntimeException(e);
+                }
+            }else{
+                Toast.makeText(this, "请先连接", Toast.LENGTH_SHORT).show();
+            }
+        });
+        bind.startVpn.setOnClickListener(v -> {
+            if(service!=null){
+                try {
+                    service.startVpn();
+                } catch (RemoteException e) {
+                    throw new RuntimeException(e);
+                }
+            }else{
+                Toast.makeText(this, "请先连接AIDL进程", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        bind.test.setOnClickListener(v -> {
+            if(service!=null){
+                try {
+                    Toast.makeText(ConnectActivity.this, service.test(),Toast.LENGTH_SHORT).show();
+                } catch (RemoteException e) {
+                    throw new RuntimeException(e);
+                }
+            }else{
+                Toast.makeText(this, "请先连接", Toast.LENGTH_SHORT).show();
+            }
+
+        });
+
     }
 
     @Override

@@ -62,4 +62,5 @@ public class AlguiNativeMemTool {
     public static native String getMemoryAreaIdName(int memid); // 获取指定内存id的内存名称
     public static native String getMemoryAreaName(); // 获取当前内存名称
     public static native String getDataTypeName(int typeId); // 获取指定数据类型id的数据类型名称
+    public static native String test();
 }

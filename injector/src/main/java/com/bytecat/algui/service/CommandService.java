@@ -1,4 +1,4 @@
-package com.bytecat.algui.AlguiHacker;
+package com.bytecat.algui.service;
 
 import static android.os.Process.myPid;
 
@@ -7,15 +7,12 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
-import android.os.Handler;
 import android.os.IBinder;
-import android.os.Looper;
 import android.os.RemoteException;
 import android.util.Log;
-import android.widget.Toast;
-
 
 import com.bytecat.algui.ICommandService;
+import com.jimo.api.ApiConstant;
 
 public class CommandService extends Service {
     private static final String TAG = "emmmmmmmm";
@@ -42,7 +39,7 @@ public class CommandService extends Service {
     public void onCreate() {
         super.onCreate();
         Log.i(TAG, "onCreate: CommandService");
-        Intent intent = new Intent("com.bytecat.algui.AlguiHacker.HostService");
+        Intent intent = new Intent(ApiConstant.HostServiceName);
         intent.setPackage(getPackageName());
         bindService(intent, connection, Context.BIND_AUTO_CREATE);
     }
@@ -61,8 +58,27 @@ public class CommandService extends Service {
         @Override
         public void bindAidlToApp() {
             Log.i(TAG, "onCreate: CommandService");
-            Intent intent = new Intent("com.bytecat.algui.AlguiHacker.HostService").setPackage(getPackageName());
+            Intent intent = new Intent(ApiConstant.HostServiceName).setPackage(getPackageName());
             bindService(intent, connection, Context.BIND_AUTO_CREATE);
+        }
+
+        @Override
+        public void startVpn() throws RemoteException {
+            try {
+                service.startVpn();
+            } catch (Exception ignore) {
+                Log.i("emmmmmmmmm", "startVpn: aidl2"+ignore.getMessage());
+                Log.i(TAG, "startVpn: service="+service);
+            }
+        }
+
+        @Override
+        public String test() throws RemoteException {
+            try {
+                return service.test();
+            } catch (RemoteException e) {
+                return "";
+            }
         }
 
         @Override
@@ -103,7 +119,7 @@ public class CommandService extends Service {
         public int getAidlPid()  {
             return myPid();
         }
-        
+
 
         @Override
         public void setIsSecureWrites(boolean sw)  {

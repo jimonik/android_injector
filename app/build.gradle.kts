@@ -13,7 +13,6 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -31,6 +30,7 @@ android {
     }
     buildFeatures{
         viewBinding = true
+        aidl =true
     }
 }
 
@@ -39,12 +39,13 @@ dependencies {
     implementation(libs.material)
     implementation(libs.activity)
     implementation(libs.constraintlayout)
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.ext.junit)
-    androidTestImplementation(libs.espresso.core)
+    implementation(libs.guava )
     implementation("org.dom4j:dom4j:2.2.0")
     implementation("com.android.tools.build:apksig:8.11.0")
     implementation("com.github.sunilpaulmathew.sCommon:fileutils:0a9f4f410f")
-
     implementation(project(":api"))
+    implementation(libs.baksmali)
+    implementation(libs.smali)
+//    implementation("net.dongliu:apk-parser:+")
+
 }

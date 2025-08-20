@@ -11,11 +11,9 @@ import androidx.annotation.Nullable;
 
 import com.jimo.app.R;
 import com.jimo.app.bean.MemTypeBean;
+import com.jimo.app.databinding.ItemMemTypeBinding;
 
 import java.util.ArrayList;
-
-
-import com.jimo.app.databinding.ItemMemTypeBinding;
 
 public class MemTypeAdapter extends ArrayAdapter<MemTypeBean> {
 
