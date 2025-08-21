@@ -4,4 +4,5 @@
     <color name="white">#FFFFFFFF</color>
     <color name="tip">#009688</color>
     <color name="red">#FF1102</color>
+    <color name="bg">#21000000</color>
 </resources>

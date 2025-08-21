@@ -16,6 +16,8 @@ import android.widget.AdapterView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -29,6 +31,7 @@ import com.jimo.app.adp.MemTypeAdapter;
 import com.jimo.app.adp.MemTypeAreaAdapter;
 import com.jimo.app.bean.MemTypeBean;
 import com.jimo.app.databinding.ActivityConnectBinding;
+import com.jimo.app.util.Util;
 
 import java.lang.reflect.Array;
 import java.util.ArrayList;
@@ -67,7 +70,6 @@ public class ConnectActivity extends AppCompatActivity {
 
     private void refreshStatus() {
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-
             if(service==null){
                 bind.connectStatus1.setText("连接失败");
                 bind.connectStatus1.setTextColor(getColor(R.color.red));
@@ -120,18 +122,28 @@ public class ConnectActivity extends AppCompatActivity {
             return insets;
         });
         bind.tvPidself.setText("PID:"+myPid());
+        ActivityResultLauncher<Intent> launcher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
+                            if (result.getResultCode() == RESULT_OK) {
+                                Intent data = result.getData();
+                                if (data != null) {
+                                    String apkPath = data.getStringExtra("sourceDir");
+                                    String packetName=Util.getPackageNameFromApk(this,apkPath);
+                                    bind.packetName.setText("已选择"+Util.getPackageNameFromApk(this,apkPath));
+                                    Intent intent = new Intent(ApiConstant.CommandServiceName);
+                                    intent.setPackage(packetName);
+                                    try {unbindService(connection);}catch (Exception ignore){}
+                                    bindService(intent, connection, Context.BIND_AUTO_CREATE);
+                                    refreshStatus();
+                                }
+                            }
+                        });
         bind.connectAidl.setOnClickListener(v -> {
-            if(bind.packetName.getText().toString().isEmpty()){
-                Toast.makeText(this, "请输入包名名", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            Intent intent = new Intent(ApiConstant.CommandServiceName);
-            intent.setPackage(bind.packetName.getText().toString());
-            try {
-                unbindService(connection);
-            }catch (Exception ignore){}
-            bindService(intent, connection, Context.BIND_AUTO_CREATE);
-            refreshStatus();
+            Intent intent = new Intent(ConnectActivity.this, AppListActivity.class);
+            intent.putExtra("selectInjected",true);
+            launcher.launch(intent);
         });
         bind.reconnect.setOnClickListener(v -> {
             if(service!=null){
@@ -214,7 +226,6 @@ public class ConnectActivity extends AppCompatActivity {
         types.add(new MemTypeBean("FLOAT",MemType.TYPE_FLOAT));
         types.add(new MemTypeBean("QWORD",MemType.TYPE_QWORD));
         types.add(new MemTypeBean("WORD",MemType.TYPE_WORD));
-
         memTypeAdapter = new MemTypeAdapter(this,types);
         bind.memTypeSpinner.setAdapter(memTypeAdapter);
         bind.memTypeSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -222,11 +233,8 @@ public class ConnectActivity extends AppCompatActivity {
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                  typeBean = memTypeAdapter.getItem(position);
             }
-
             @Override
-            public void onNothingSelected(AdapterView<?> parent) {
-
-            }
+            public void onNothingSelected(AdapterView<?> parent) {}
         });
         bind.search.setOnClickListener(v -> {
             if(service!=null){
@@ -244,18 +252,6 @@ public class ConnectActivity extends AppCompatActivity {
                 Toast.makeText(this, "请先连接", Toast.LENGTH_SHORT).show();
             }
         });
-        bind.startVpn.setOnClickListener(v -> {
-            if(service!=null){
-                try {
-                    service.startVpn();
-                } catch (RemoteException e) {
-                    throw new RuntimeException(e);
-                }
-            }else{
-                Toast.makeText(this, "请先连接AIDL进程", Toast.LENGTH_SHORT).show();
-            }
-        });
-
         bind.test.setOnClickListener(v -> {
             if(service!=null){
                 try {

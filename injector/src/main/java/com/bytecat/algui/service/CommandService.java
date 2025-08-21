@@ -63,16 +63,6 @@ public class CommandService extends Service {
         }
 
         @Override
-        public void startVpn() throws RemoteException {
-            try {
-                service.startVpn();
-            } catch (Exception ignore) {
-                Log.i("emmmmmmmmm", "startVpn: aidl2"+ignore.getMessage());
-                Log.i(TAG, "startVpn: service="+service);
-            }
-        }
-
-        @Override
         public String test() throws RemoteException {
             try {
                 return service.test();

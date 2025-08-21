@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main"
     android:layout_width="match_parent"
@@ -155,10 +154,9 @@
                     android:layout_height="wrap_content">
 
 
-                    <EditText
+                    <TextView
                         android:id="@+id/packet_name"
-                        android:text="com.deepseek.chat"
-                        android:hint="@string/packet_name"
+                        android:text="请选择app"
                         android:layout_alignParentStart="true"
                         android:layout_toStartOf="@id/connectAidl"
                         android:layout_width="match_parent"
@@ -245,29 +243,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"/>
                 </RelativeLayout>
-
             </LinearLayout>
-
-        <LinearLayout
-            android:layout_margin="10dp"
-            android:padding="10dp"
-            android:orientation="vertical"
-            android:background="@drawable/bg"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-            <TextView
-                android:text="网络拦截"
-                android:gravity="center"
-                android:textSize="20sp"
-                android:padding="10dp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"/>
-            <Button
-                android:text="启动内部vpn"
-                android:id="@+id/startVpn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"/>
-        </LinearLayout>
             <Button
                 android:id="@+id/test"
                 android:text="test"

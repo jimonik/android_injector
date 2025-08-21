@@ -5,12 +5,41 @@
     android:orientation="horizontal"
     android:padding="12dp">
 
-    <ImageView
-        android:id="@+id/app_icon"
+
+    <FrameLayout
+        android:background="@drawable/bg_round"
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:layout_marginEnd="12dp"
-        android:contentDescription="@string/app_name" />
+        >
+
+        <!-- 应用图标 -->
+        <ImageView
+
+            android:id="@+id/app_icon"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/app_name"  />
+
+        <!-- 右下角斜角标 -->
+        <View
+            android:id="@+id/showInjectedView"
+            android:layout_width="match_parent"
+            android:background="@drawable/angle"
+            android:layout_height="match_parent"/>
+
+        <TextView
+            android:id="@+id/showInjectedText"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_gravity="bottom|end"
+            android:gravity="center"
+            android:rotation="-45"
+            android:text="注入过"
+            android:textColor="@color/white"
+            android:textSize="8sp" />
+    </FrameLayout>
+
 
     <LinearLayout
         android:layout_width="0dp"

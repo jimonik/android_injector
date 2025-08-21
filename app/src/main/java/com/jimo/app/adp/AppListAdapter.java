@@ -1,5 +1,6 @@
 package com.jimo.app.adp;
 
+import android.app.Activity;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.view.LayoutInflater;
@@ -7,6 +8,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
@@ -20,8 +22,14 @@ public class AppListAdapter extends RecyclerView.Adapter<AppListAdapter.ViewHold
     private final List<PackageInfo> apps ;
     private final PackageManager pm;
     private final OnBack l;
+    private final boolean selectInjected;
+    private final Activity activity;
 
-    public AppListAdapter(PackageManager pm, ArrayList<PackageInfo> apps, OnBack l) {
+    public AppListAdapter(
+            Activity activity,
+            PackageManager pm, boolean selectInjected,ArrayList<PackageInfo> apps, OnBack l) {
+        this.activity=activity;
+        this.selectInjected = selectInjected;
         this.pm = pm;
         this.apps = apps;
         this.l=l;
@@ -41,7 +49,25 @@ public class AppListAdapter extends RecyclerView.Adapter<AppListAdapter.ViewHold
         holder.appName.setText(pm.getApplicationLabel(app.applicationInfo));
         holder.appPackage.setText(app.packageName);
         holder.appIcon.setImageDrawable(pm.getApplicationIcon(app.applicationInfo));
-        holder.view.setOnClickListener(v -> l.onBack(app));
+        holder.showInjectedText.setVisibility(app.versionName.contains("inject_")?View.VISIBLE:View.GONE);
+        holder.showInjectedView.setVisibility(app.versionName.contains("inject_")?View.VISIBLE:View.GONE);
+        holder.view.setOnClickListener(v -> {
+            boolean isInject=app.versionName.contains("inject_");
+            if(selectInjected){
+                if(isInject){
+                    l.onBack(app);
+                }else {
+                    Toast.makeText(activity,"请选择已注入的app",Toast.LENGTH_SHORT).show();
+                }
+            }else{
+                if(isInject){
+                    Toast.makeText(activity,"请选择未注入的app",Toast.LENGTH_SHORT).show();
+                }else {
+                    l.onBack(app);
+                }
+            }
+
+        });
     }
 
     @Override
@@ -51,6 +77,8 @@ public class AppListAdapter extends RecyclerView.Adapter<AppListAdapter.ViewHold
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         ImageView appIcon;
+        TextView showInjectedText;
+        View showInjectedView;
         TextView appName;
         TextView appPackage;
         View view;
@@ -61,6 +89,8 @@ public class AppListAdapter extends RecyclerView.Adapter<AppListAdapter.ViewHold
             appIcon = itemView.findViewById(R.id.app_icon);
             appName = itemView.findViewById(R.id.app_name);
             appPackage = itemView.findViewById(R.id.app_package);
+            showInjectedText = itemView.findViewById(R.id.showInjectedText);
+            showInjectedView = itemView.findViewById(R.id.showInjectedView);
         }
     }
 }

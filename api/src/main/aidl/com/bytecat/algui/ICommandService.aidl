@@ -6,8 +6,6 @@ interface ICommandService {
     boolean isAidlConnectApp();
     void killSelf(boolean onlyMainProcess);
     void bindAidlToApp();
-    void startVpn();
-
     String test();
      void setIsSecureWrites(boolean sw);// 设置安全写入启用状态
         //模块[动/静]态基址偏移内存修改

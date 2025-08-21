@@ -144,7 +144,27 @@ public class Util {
         return total - paramRegs; // 这里就是 p0 的实际寄存器号
     }
     @RequiresApi(api = Build.VERSION_CODES.TIRAMISU)
-    public static String getDex(String filePath, String launcherActivityName, String dexPath,int functType) throws IOException {
+    public static String getDex(String filePath, Element appElement, String dexPath,int functType) throws IOException {
+
+
+
+        String launcherActivityName=null;
+        for (Element activity : appElement.elements("activity")) {
+            for (Element intentFilter : activity.elements("intent-filter")) {
+                Element action = intentFilter.element("action");
+                Element category = intentFilter.element("category");
+                if(action!=null&&category!=null){
+                    String actionValue = action.attributeValue("name");
+                    String categoryValue = category.attributeValue("name");
+                    if(actionValue.equals("android.intent.action.MAIN")&&categoryValue.equals("android.intent.category.LAUNCHER")){
+                        launcherActivityName=activity.attributeValue("name");
+                        break;
+                    }
+                }
+            }
+        }
+
+
         String launcherName="L"+launcherActivityName.replaceAll("\\.","/")+";";
         String modifyDexName=null;
         DexPool dexPool = new DexPool(Opcodes.getDefault());
@@ -184,9 +204,6 @@ public class Util {
                                     && method.getParameters().size() == 1
                                     && method.getParameters().get(0).getType().equals("Landroid/os/Bundle;")) {
                                 MutableMethodImplementation newImpl = new MutableMethodImplementation(method.getImplementation());
-//                                newImpl.addInstruction(0, new BuilderInstruction21c(Opcode.CONST_STRING, 0, new ImmutableStringReference("emmmmmm")));
-//                                newImpl.addInstruction(1, new BuilderInstruction21c(Opcode.CONST_STRING, 1, new ImmutableStringReference("onCreate called")));
-//                                newImpl.addInstruction(2, new BuilderInstruction35c(Opcode.INVOKE_STATIC, 2, 0, 1, 0, 0, 0, new ImmutableMethodReference("Landroid/util/Log;", "d", List.of("Ljava/lang/String;", "Ljava/lang/String;"), "I")));
 
                                 newImpl.addInstruction(0, new BuilderInstruction35c(
                                         Opcode.INVOKE_STATIC,        // 调用静态方法
@@ -340,7 +357,7 @@ public class Util {
 
     public static void addService(Element appElement,
                                    String serviceName,
-                                   String dynamicPermission,
+                                   String servicePermission,
                                    String enabled,
                                    String process,
                                    String exported,
@@ -362,8 +379,8 @@ public class Util {
             if(process!=null){
                 service.addAttribute("android:process", process);
             }
-            if(dynamicPermission!=null){
-                service.addAttribute("android:permission", dynamicPermission);
+            if(servicePermission!=null){
+                service.addAttribute("android:permission", servicePermission);
             }
             if(filterActionName!=null){
                 Element intentFilter = service.addElement("intent-filter");
@@ -378,21 +395,6 @@ public class Util {
             Log.i(TAG, "命令服务已存在，不重复添加");
         }
     }
-
-    public static void addActivity(Element appElement) {
-        String activityName="com.bytecat.algui.service.VpnPermissionActivity";
-        List<Element> services = appElement.elements("service");
-        boolean service_exists = services.stream().anyMatch(s -> activityName.equals(s.attributeValue("android:name")));
-        if (!service_exists) {
-            Element service = appElement.addElement("activity");
-            service.addAttribute("android:name", activityName);
-            service.addAttribute("android:excludeFromRecents", "true");
-            service.addAttribute("android:exported", "true");
-            service.addAttribute("android:taskAffinity", "");
-
-        }
-    }
-
 
     @RequiresApi(api = Build.VERSION_CODES.TIRAMISU)
     public static byte[] getAssetsDex(Context context) throws IOException {

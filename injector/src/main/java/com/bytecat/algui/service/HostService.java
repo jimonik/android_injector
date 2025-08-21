@@ -5,13 +5,8 @@ import static android.os.Process.myPid;
 
 import android.app.Service;
 import android.content.Intent;
-import android.net.VpnService;
-import android.os.Handler;
 import android.os.IBinder;
-import android.os.Looper;
 import android.os.RemoteException;
-import android.util.Log;
-import android.widget.Toast;
 
 import com.bytecat.algui.AlguiHacker.AlguiNativeMemTool;
 import com.bytecat.algui.MemApp;
@@ -36,11 +31,6 @@ public class HostService extends Service {
         }
         @Override
         public void bindAidlToApp()  {}
-
-        @Override
-        public void startVpn() throws RemoteException {
-            MemApp.startVpn();
-        }
 
 
         @Override

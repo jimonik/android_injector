@@ -18,9 +18,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.jimo.app.databinding.ActivityMainBinding;
 
 public class MainActivity extends AppCompatActivity {
-
     private @NonNull ActivityMainBinding bind;
-
     @RequiresApi(api = Build.VERSION_CODES.TIRAMISU)
     @SuppressLint("MissingInflatedId")
     @Override
