@@ -44,6 +44,7 @@ import java.util.zip.ZipFile;
 public class InjectActivity extends AppCompatActivity {
 
     private @NonNull ActivityInjectBinding bind;
+    private String package_name;
 
     @RequiresApi(api = Build.VERSION_CODES.TIRAMISU)
     @Override
@@ -65,9 +66,8 @@ public class InjectActivity extends AppCompatActivity {
                 Toast.makeText(this,"请先选择app进行注入",Toast.LENGTH_SHORT).show();
                 return;
             }
-            String pName =Util. getPackageNameFromApk(this, originPath);
-            if(Util.isAppInstalled(this,pName)){
-                Util.uninstallApp(this,pName);
+            if(Util.isAppInstalled(this,package_name)){
+                Util.uninstallApp(this,package_name);
             }
         });
 
@@ -127,6 +127,7 @@ public class InjectActivity extends AppCompatActivity {
             Document doc = DocumentHelper.parseText(mManifest);
             Element root = doc.getRootElement();
             String versionName = root.attributeValue("versionName");
+            package_name=root.attributeValue("package");
             if(versionName.contains("inject_")){
                 runOnUiThread(() -> bind.injectStatus.append("[错误]已经注入过了\n\n"));
                 return;
@@ -135,10 +136,14 @@ public class InjectActivity extends AppCompatActivity {
             Util. addDynamicPermission(root,dynamicPermission);
             runOnUiThread(() -> bind.injectStatus.append("[manifest]添加动态ipc权限:"+dynamicPermission+"\n\n"));
             Element appElement = root.element("application");
+            appElement.addAttribute("android:debuggable","false");
+            appElement.addAttribute("android:isTestOnly","false");
+            appElement.addAttribute("android:extractNativeLibs","true");
             if (appElement == null) {
                 runOnUiThread(() -> bind.injectStatus.append("[manifest]没找到application标签，停止注入\n\n"));
                 return;
             }
+
             Util.addService(appElement, ApiConstant.CommandServiceName, dynamicPermission, "true", ":other", "true", ApiConstant.CommandServiceName, true);
             runOnUiThread(() -> bind.injectStatus.append("[manifest]添加服务:"+ApiConstant.CommandServiceName+"\n\n"));
             Util.addService(appElement, ApiConstant.HostServiceName, null, null, null, "true", ApiConstant.HostServiceName, false);
@@ -146,18 +151,18 @@ public class InjectActivity extends AppCompatActivity {
             files.put("AndroidManifest.xml",new aXMLEncoder().encodeString(this, doc.asXML().trim()));
             files.putAll(Util.getSo(this,abis));
             runOnUiThread(() -> bind.injectStatus.append("[SO库]添加"+String.join("、",abis)+"\n\n"));
-            runOnUiThread(() -> bind.injectStatus.append("[反编译DEX]开始\n\n"));
-            String dexName=Util.getDex(apkPath,appElement,getExternalCacheDir().getAbsolutePath(),1);
-            runOnUiThread(() -> bind.injectStatus.append("[反编译DEX]已注入初始化函数\n\n"));
-            if(dexName!=null){
-                File dexFile = new File(getExternalCacheDir(), dexName);
-                if(dexFile.exists()){
-                    try(FileInputStream fis=new FileInputStream(dexFile)){
-                        files.put(dexName,fis.readAllBytes());
-                    }catch (Exception ignore){}
-                    dexFile.delete();
-                }
-            }
+//            runOnUiThread(() -> bind.injectStatus.append("[反编译DEX]开始\n\n"));
+//            String dexName=Util.getDex(apkPath,appElement,getExternalCacheDir().getAbsolutePath(),1);
+//            runOnUiThread(() -> bind.injectStatus.append("[反编译DEX]已注入初始化函数\n\n"));
+//            if(dexName!=null){
+//                File dexFile = new File(getExternalCacheDir(), dexName);
+//                if(dexFile.exists()){
+//                    try(FileInputStream fis=new FileInputStream(dexFile)){
+//                        files.put(dexName,fis.readAllBytes());
+//                    }catch (Exception ignore){}
+//                    dexFile.delete();
+//                }
+//            }
             files.put("classes"+(dexs.size()+1)+".dex",Util.getAssetsDex(this));
             runOnUiThread(() -> bind.injectStatus.append("[添加DEX]\n\n"));
             zipFile.close();
@@ -173,3 +178,5 @@ public class InjectActivity extends AppCompatActivity {
         }
     }
 }
+
+

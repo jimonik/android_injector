@@ -8,7 +8,14 @@
 #include <thread>
 #include <sys/mman.h>
 #include <string>
+#include <android/log.h>
+#include <sys/stat.h>
 using namespace std;
+
+#include <errno.h>
+
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "emmmmmmmmmmmmm", __VA_ARGS__)
+
 //内存区域
 #define RANGE_ALL 0        // 所有内存区域  -  全部内存		
 #define RANGE_JAVA_HEAP 2  // Java 虚拟机堆内存  -  jh内存	
@@ -21,7 +28,7 @@ using namespace std;
 #define RANGE_STACK 64     // 栈内存区域  -  s内存			
 #define RANGE_ASHMEM 524288    // Android 共享内存  -  as内存		
 #define RANGE_VIDEO 1048576     // 视频内存区域  -  v内存			
-#define RANGE_OTHER -2080896     // 其他内存区域  -  o内存	     
+#define RANGE_OTHER (-2080896)     // 其他内存区域  -  o内存
 #define RANGE_B_BAD 131072      // 错误的内存区域  -  b内存
 #define RANGE_CODE_APP 16384   // 应用程序代码区域  -  xa内存	
 #define RANGE_CODE_SYSTEM 32768 // 系统代码区域  -  xs内存	
@@ -72,46 +79,46 @@ using namespace std;
 #endif
 #else //普通
 #if defined(__arm__) || defined(__aarch64__) //arm32和arm64架构
-#define BCMAPSFLAG(mapLine, id) \
-	(\
-		(id) == RANGE_ALL ? true: \
-		(id) == RANGE_JAVA_HEAP ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "dalvik-")!=NULL) : \
-		(id) == RANGE_C_HEAP ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[heap]")!=NULL) : \
-		(id) == RANGE_C_ALLOC ? (strstr(mapLine, "rw")!=NULL && (strstr(mapLine, "[anon:libc_malloc]")!=NULL || strstr(mapLine,"[anon:scudo")!=NULL)) : \
-		(id) == RANGE_C_DATA ? (strstr(mapLine, " r")!=NULL && strstr(mapLine, "xp")==NULL && (strstr(mapLine, "/data/app/")!=NULL || strstr(mapLine, "/data/data/")!=NULL||strstr(mapLine, "/data/user/")!=NULL)) : \
-		(id) == RANGE_C_BSS ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[anon:.bss]")!=NULL) : \
-		(id) == RANGE_ANONYMOUS ? (strstr(mapLine, "rw")!=NULL && strchr(mapLine, '[') == NULL && strchr(mapLine, '/') == NULL) : \
-		(id) == RANGE_JAVA ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "dalvik-")!=NULL) : \
-		(id) == RANGE_STACK ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[stack")!=NULL) : \
-		(id) == RANGE_ASHMEM ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "xp")==NULL && strstr(mapLine, "/dev/ashmem/")!=NULL && strstr(mapLine,"dalvik")==NULL) : \
-		(id) == RANGE_VIDEO ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "/dev/mali")!=NULL) : \
-		(id) == RANGE_B_BAD ? (strstr(mapLine, " r")!=NULL && (strstr(mapLine, "kgsl-3d0")!=NULL||strstr(mapLine, ".ttf")!=NULL)) : \
-		(id) == RANGE_CODE_APP ? (strstr(mapLine, " r")!=NULL && strstr(mapLine, "xp")!=NULL && (strstr(mapLine, "/data/app/")!=NULL || strstr(mapLine, "/data/data/")!=NULL || (strstr(mapLine, "/dev/ashmem/")!=NULL&& strstr(mapLine,"dalvik")!=NULL) ||strstr(mapLine, "/data/user/")!=NULL)) : \
-		(id) == RANGE_CODE_SYSTEM ? (strstr(mapLine, " r")!=NULL && strstr(mapLine, "xp")!=NULL && (strstr(mapLine, "/system")!=NULL || strstr(mapLine, "/vendor") !=NULL || strstr(mapLine, "/apex") !=NULL || strstr(mapLine, "/memfd") !=NULL || strstr(mapLine, "[vdso")!=NULL)) : \
-		(id) == RANGE_OTHER ? (strstr(mapLine, "rw")!=NULL && !(strstr(mapLine, "dalvik-")!=NULL||strstr(mapLine, "[heap]")!=NULL||strstr(mapLine, "[anon:libc_malloc]")!=NULL || strstr(mapLine,"[anon:scudo")!=NULL || strstr(mapLine, "/data/app/")!=NULL || strstr(mapLine, "/data/data/")!=NULL ||strstr(mapLine, "/data/user/")!=NULL|| strstr(mapLine, "[anon:.bss]")!=NULL || (strchr(mapLine, '[') == NULL && strchr(mapLine, '/') == NULL) ||strstr(mapLine, "[stack")!=NULL||strstr(mapLine, "/dev/ashmem/")!=NULL||strstr(mapLine, "/dev/mali")!=NULL||strstr(mapLine, "kgsl-3d0")!=NULL||strstr(mapLine, ".ttf")!=NULL||strstr(mapLine, "/system")!=NULL||strstr(mapLine, "/vendor")!=NULL||strstr(mapLine, "/apex")!=NULL||strstr(mapLine, "/memfd")!=NULL||strstr(mapLine, "[vdso")!=NULL)) : \
-		true\
-	)
+  #define BCMAPSFLAG(mapLine, id) \
+          (\
+                  (id) == RANGE_ALL ? true: \
+                  (id) == RANGE_JAVA_HEAP ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "dalvik-")!=NULL) : \
+                  (id) == RANGE_C_HEAP ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[heap]")!=NULL) : \
+                  (id) == RANGE_C_ALLOC ? (strstr(mapLine, "rw")!=NULL && (strstr(mapLine, "[anon:libc_malloc]")!=NULL || strstr(mapLine,"[anon:scudo")!=NULL)) : \
+                  (id) == RANGE_C_DATA ? (strstr(mapLine, " r")!=NULL && strstr(mapLine, "xp")==NULL && (strstr(mapLine, "/data/app/")!=NULL || strstr(mapLine, "/data/data/")!=NULL||strstr(mapLine, "/data/user/")!=NULL)) : \
+                  (id) == RANGE_C_BSS ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[anon:.bss]")!=NULL) : \
+                  (id) == RANGE_ANONYMOUS ? (strstr(mapLine, "rw")!=NULL && strchr(mapLine, '[') == NULL && strchr(mapLine, '/') == NULL) : \
+                  (id) == RANGE_JAVA ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "dalvik-")!=NULL) : \
+                  (id) == RANGE_STACK ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[stack")!=NULL) : \
+                  (id) == RANGE_ASHMEM ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "xp")==NULL && strstr(mapLine, "/dev/ashmem/")!=NULL && strstr(mapLine,"dalvik")==NULL) : \
+                  (id) == RANGE_VIDEO ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "/dev/mali")!=NULL) : \
+                  (id) == RANGE_B_BAD ? (strstr(mapLine, " r")!=NULL && (strstr(mapLine, "kgsl-3d0")!=NULL||strstr(mapLine, ".ttf")!=NULL)) : \
+                  (id) == RANGE_CODE_APP ? (strstr(mapLine, " r")!=NULL && strstr(mapLine, "xp")!=NULL && (strstr(mapLine, "/data/app/")!=NULL || strstr(mapLine, "/data/data/")!=NULL || (strstr(mapLine, "/dev/ashmem/")!=NULL&& strstr(mapLine,"dalvik")!=NULL) ||strstr(mapLine, "/data/user/")!=NULL)) : \
+                  (id) == RANGE_CODE_SYSTEM ? (strstr(mapLine, " r")!=NULL && strstr(mapLine, "xp")!=NULL && (strstr(mapLine, "/system")!=NULL || strstr(mapLine, "/vendor") !=NULL || strstr(mapLine, "/apex") !=NULL || strstr(mapLine, "/memfd") !=NULL || strstr(mapLine, "[vdso")!=NULL)) : \
+                  (id) == RANGE_OTHER ? (strstr(mapLine, "rw")!=NULL && !(strstr(mapLine, "dalvik-")!=NULL||strstr(mapLine, "[heap]")!=NULL||strstr(mapLine, "[anon:libc_malloc]")!=NULL || strstr(mapLine,"[anon:scudo")!=NULL || strstr(mapLine, "/data/app/")!=NULL || strstr(mapLine, "/data/data/")!=NULL ||strstr(mapLine, "/data/user/")!=NULL|| strstr(mapLine, "[anon:.bss]")!=NULL || (strchr(mapLine, '[') == NULL && strchr(mapLine, '/') == NULL) ||strstr(mapLine, "[stack")!=NULL||strstr(mapLine, "/dev/ashmem/")!=NULL||strstr(mapLine, "/dev/mali")!=NULL||strstr(mapLine, "kgsl-3d0")!=NULL||strstr(mapLine, ".ttf")!=NULL||strstr(mapLine, "/system")!=NULL||strstr(mapLine, "/vendor")!=NULL||strstr(mapLine, "/apex")!=NULL||strstr(mapLine, "/memfd")!=NULL||strstr(mapLine, "[vdso")!=NULL)) : \
+                  true\
+          )
 #else //x86和x64架构 针对雷电9模拟器《已知bug：cd可能会多搜到一些xa的数据》
-#define BCMAPSFLAG(mapLine, id) \
-	(\
-		(id) == RANGE_ALL ? true: \
-		(id) == RANGE_JAVA_HEAP ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "dalvik-")!=NULL) : \
-		(id) == RANGE_C_HEAP ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[heap]")!=NULL) : \
-		(id) == RANGE_C_ALLOC ? (strstr(mapLine, "rw")!=NULL && (strstr(mapLine, "[anon:libc_malloc]")!=NULL || strstr(mapLine,"[anon:scudo")!=NULL)) : \
-		(id) == RANGE_C_DATA ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "xp")==NULL && (strstr(mapLine, "/data/app/")!=NULL || strstr(mapLine, "/data/data/")!=NULL||strstr(mapLine, "/data/user/")!=NULL)) : \
-		(id) == RANGE_C_BSS ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[anon:.bss]")!=NULL) : \
-		(id) == RANGE_ANONYMOUS ? (strstr(mapLine, "rw")!=NULL && strchr(mapLine, '[') == NULL && strchr(mapLine, '/') == NULL) : \
-		(id) == RANGE_JAVA ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "dalvik-")!=NULL) : \
-		(id) == RANGE_STACK ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[stack")!=NULL) : \
-		(id) == RANGE_ASHMEM ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "xp")==NULL && strstr(mapLine, "/dev/ashmem/")!=NULL && strstr(mapLine,"dalvik")==NULL) : \
-		(id) == RANGE_VIDEO ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "/dev/mali")!=NULL) : \
-		(id) == RANGE_B_BAD ? (strstr(mapLine, " r")!=NULL && (strstr(mapLine, "kgsl-3d0")!=NULL||strstr(mapLine, ".ttf")!=NULL)) : \
-		(id) == RANGE_CODE_APP ? (strstr(mapLine, " r")!=NULL && (strstr(mapLine, "xp")!=NULL||strstr(mapLine, "--p")!=NULL) && (strstr(mapLine, "/data/app/")!=NULL || strstr(mapLine, "/data/data/")!=NULL || (strstr(mapLine, "/dev/ashmem/")!=NULL&& strstr(mapLine,"dalvik")!=NULL) ||strstr(mapLine, "/data/user/")!=NULL)) : \
-		(id) == RANGE_CODE_SYSTEM ? (strstr(mapLine, " r")!=NULL && (strstr(mapLine, "xp")!=NULL||strstr(mapLine, "--p")!=NULL) && (strstr(mapLine, "/system")!=NULL || strstr(mapLine, "/vendor") !=NULL || strstr(mapLine, "/apex") !=NULL || strstr(mapLine, "/memfd") !=NULL || strstr(mapLine, "[vdso")!=NULL)) : \
-		(id) == RANGE_OTHER ? (strstr(mapLine, "rw") != NULL && !(strstr(mapLine, "dalvik-") != NULL || strstr(mapLine, "[heap]") != NULL || strstr(mapLine, "[anon:libc_malloc]") != NULL || strstr(mapLine, "[anon:scudo") != NULL || strstr(mapLine, "/data/app/") != NULL || strstr(mapLine, "/data/data/") != NULL || strstr(mapLine, "/data/user/") != NULL || strstr(mapLine, "[anon:.bss]") != NULL || (strchr(mapLine, '[') == NULL && strchr(mapLine, '/') == NULL) || strstr(mapLine, "[stack") != NULL || strstr(mapLine, "/dev/ashmem/") != NULL || strstr(mapLine, "/dev/mali") != NULL || strstr(mapLine, "kgsl-3d0") != NULL || strstr(mapLine, ".ttf") != NULL || strstr(mapLine, "/system") != NULL || strstr(mapLine, "/vendor") != NULL || strstr(mapLine, "/apex") != NULL || strstr(mapLine, "/memfd") != NULL || strstr(mapLine, "[vdso") != NULL)) : \
-		true\
-	)
-#endif
+  #define BCMAPSFLAG(mapLine, id) \
+          (\
+                  (id) == RANGE_ALL ? true: \
+                  (id) == RANGE_JAVA_HEAP ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "dalvik-")!=NULL) : \
+                  (id) == RANGE_C_HEAP ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[heap]")!=NULL) : \
+                  (id) == RANGE_C_ALLOC ? (strstr(mapLine, "rw")!=NULL && (strstr(mapLine, "[anon:libc_malloc]")!=NULL || strstr(mapLine,"[anon:scudo")!=NULL)) : \
+                  (id) == RANGE_C_DATA ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "xp")==NULL && (strstr(mapLine, "/data/app/")!=NULL || strstr(mapLine, "/data/data/")!=NULL||strstr(mapLine, "/data/user/")!=NULL)) : \
+                  (id) == RANGE_C_BSS ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[anon:.bss]")!=NULL) : \
+                  (id) == RANGE_ANONYMOUS ? (strstr(mapLine, "rw")!=NULL && strchr(mapLine, '[') == NULL && strchr(mapLine, '/') == NULL) : \
+                  (id) == RANGE_JAVA ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "dalvik-")!=NULL) : \
+                  (id) == RANGE_STACK ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "[stack")!=NULL) : \
+                  (id) == RANGE_ASHMEM ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "xp")==NULL && strstr(mapLine, "/dev/ashmem/")!=NULL && strstr(mapLine,"dalvik")==NULL) : \
+                  (id) == RANGE_VIDEO ? (strstr(mapLine, "rw")!=NULL && strstr(mapLine, "/dev/mali")!=NULL) : \
+                  (id) == RANGE_B_BAD ? (strstr(mapLine, " r")!=NULL && (strstr(mapLine, "kgsl-3d0")!=NULL||strstr(mapLine, ".ttf")!=NULL)) : \
+                  (id) == RANGE_CODE_APP ? (strstr(mapLine, " r")!=NULL && (strstr(mapLine, "xp")!=NULL||strstr(mapLine, "--p")!=NULL) && (strstr(mapLine, "/data/app/")!=NULL || strstr(mapLine, "/data/data/")!=NULL || (strstr(mapLine, "/dev/ashmem/")!=NULL&& strstr(mapLine,"dalvik")!=NULL) ||strstr(mapLine, "/data/user/")!=NULL)) : \
+                  (id) == RANGE_CODE_SYSTEM ? (strstr(mapLine, " r")!=NULL && (strstr(mapLine, "xp")!=NULL||strstr(mapLine, "--p")!=NULL) && (strstr(mapLine, "/system")!=NULL || strstr(mapLine, "/vendor") !=NULL || strstr(mapLine, "/apex") !=NULL || strstr(mapLine, "/memfd") !=NULL || strstr(mapLine, "[vdso")!=NULL)) : \
+                  (id) == RANGE_OTHER ? (strstr(mapLine, "rw") != NULL && !(strstr(mapLine, "dalvik-") != NULL || strstr(mapLine, "[heap]") != NULL || strstr(mapLine, "[anon:libc_malloc]") != NULL || strstr(mapLine, "[anon:scudo") != NULL || strstr(mapLine, "/data/app/") != NULL || strstr(mapLine, "/data/data/") != NULL || strstr(mapLine, "/data/user/") != NULL || strstr(mapLine, "[anon:.bss]") != NULL || (strchr(mapLine, '[') == NULL && strchr(mapLine, '/') == NULL) || strstr(mapLine, "[stack") != NULL || strstr(mapLine, "/dev/ashmem/") != NULL || strstr(mapLine, "/dev/mali") != NULL || strstr(mapLine, "kgsl-3d0") != NULL || strstr(mapLine, ".ttf") != NULL || strstr(mapLine, "/system") != NULL || strstr(mapLine, "/vendor") != NULL || strstr(mapLine, "/apex") != NULL || strstr(mapLine, "/memfd") != NULL || strstr(mapLine, "[vdso") != NULL)) : \
+                  true\
+          )
+  #endif
 #endif
 //(id) == RANGE_OTHER ? (strstr(mapLine, "rw") != NULL && strstr(mapLine, "[anon:mmv8]")!=NULL) : \
 
@@ -165,8 +172,8 @@ bool isMapsMemArea = false;//是否为自定义内存区域
 int pid = -1;//存储进程ID
 int memory = RANGE_ALL;//存储要搜索的内存区域【默认所有内存】
 char* memoryMaps;//存储自定义要搜索的内存区域【maps内存段 使用自定义内存区域可以精准搜索并且提升100倍搜索速度】
-char memPath[1024];//存储进程mem内存映射虚拟文件路径
-char mapsPath[1024];//存储进程maps内存区域映射文件路径
+char * memPath="/proc/self/mem";//存储进程mem内存映射虚拟文件路径
+char * mapsPath="/proc/self/maps";//存储进程maps内存区域映射文件路径
 uint32_t freezeDelay = 200;//冻结修改延迟（毫秒）默认200ms
 static bool isFreeze;//是否正在冻结 确保只开一个冻结线程
 vector < Item > FreezeList;//冻结修改项列表
@@ -473,16 +480,16 @@ unsigned long getModuleBaseAddr(const char* module_name, int headType)
 
 	unsigned long start = 0;//存储获取到的模块的起始地址
     unsigned long end = 0;//存储获取到的模块的结束地址
-	
+
 	FILE* fp = fopen(mapsPath, "r");
 	if (fp != NULL)
 	{
-        
+
     char line[1024];       //存储读取的行
     bool cd = false; //是否开始查询cd
     bool cb = false; //是否开始查询bss
 	bool isFoundIt = false;//是否找到
-    
+
     //存储模块名称
     char* mod_name = strdup(module_name);  //复制字符串
     if (mod_name == NULL) {
@@ -492,12 +499,12 @@ unsigned long getModuleBaseAddr(const char* module_name, int headType)
       int whatNumber = 1;//获取第几个模块？
       int index=1;//模块索引
     if (sscanf(mod_name, "%*[^[][%d]%*[^]]", &whatNumber) <=0) { whatNumber=1; }
-      
+
     char *openBracket = strchr(mod_name, '[');
     char *closeBracket = strchr(mod_name, ']');
 
     if (openBracket && closeBracket && openBracket < closeBracket) {
-      
+
         memmove(openBracket, closeBracket + 1, strlen(closeBracket));
     }
 
@@ -507,8 +514,8 @@ unsigned long getModuleBaseAddr(const char* module_name, int headType)
         //如果找到bss
         *pos = '\0';  //将:bss换成字符串中断符进行截断
 	}
-    
-  
+
+
 		//逐行读取文件
 		while (fgets(line, sizeof(line), fp))
 		{
@@ -539,7 +546,7 @@ unsigned long getModuleBaseAddr(const char* module_name, int headType)
 							start = 0;
 						}
 						isFoundIt = true;//找到了
-                        
+
 					}
 				}
 				break;
@@ -562,7 +569,7 @@ unsigned long getModuleBaseAddr(const char* module_name, int headType)
                         isFoundIt = true;//找到了
                         }
                     }
-                 
+
                 }
                 break;
                 case HEAD_CB:
@@ -582,11 +589,11 @@ unsigned long getModuleBaseAddr(const char* module_name, int headType)
                         }
 							//提取起始地址和结束地址
 							sscanf(line, "%lx-%lx", &start, &end);
-							
+
 					        isFoundIt = true;//找到了
-								
-							
-							
+
+
+
 						}
 					}
 				}
@@ -597,14 +604,14 @@ unsigned long getModuleBaseAddr(const char* module_name, int headType)
 					break;//跳出循环
 				}
 			}
-		
+
 		}
 		//关闭文件
 		fclose(fp);
         //释放模块字符串
 	    free(mod_name);
 	}
-	
+
 	// 返回模块的基地址
 	return start;
 }
@@ -662,7 +669,7 @@ int setMemoryAddrValue(const char* value, unsigned long addr, int type, bool isF
 
 	if (isSecureWrites) {
        setAddrVisitP(addr,6);
-    }   
+    }
 	//是否冻结修改
 	if (isFree) {
 		addFreezeItem(value, addr, type);//添加一个冻结修改项目
@@ -675,7 +682,7 @@ int setMemoryAddrValue(const char* value, unsigned long addr, int type, bool isF
 		//打开maps文件
 		FILE* maps = fopen(mapsPath, "r");
 		if (fd >= 0 && maps) {
-            
+
 			switch (type)
 			{
 			case TYPE_DWORD:
@@ -715,7 +722,7 @@ int setMemoryAddrValue(const char* value, unsigned long addr, int type, bool isF
 			}
 			break;
 			}
-            
+
 		}
 		if (fd >= 0) {
 			close(fd);
@@ -724,7 +731,7 @@ int setMemoryAddrValue(const char* value, unsigned long addr, int type, bool isF
 		if (maps) {
 			fclose(maps);
 		}
-		
+
 		return 0;
 	}
 
@@ -864,9 +871,9 @@ DWORD getDword(unsigned long addr) {
         int fd = open(memPath, O_RDONLY);
         if (fd >=0) {
             DWORD v;
-            pread64(fd, &v, sizeof(DWORD), addr); 
+            pread64(fd, &v, sizeof(DWORD), addr);
             close(fd);
-            return v; 
+            return v;
         }
 
     return -1;
@@ -876,9 +883,9 @@ FLOAT getFloat(unsigned long addr) {
         int fd = open(memPath, O_RDONLY);
         if (fd >=0) {
             FLOAT v;
-            pread64(fd, &v, sizeof(FLOAT), addr); 
+            pread64(fd, &v, sizeof(FLOAT), addr);
             close(fd);
-            return v; 
+            return v;
         }
 
     return -1.0f;
@@ -887,9 +894,9 @@ DOUBLE getDouble(unsigned long addr) {
         int fd = open(memPath, O_RDONLY);
         if (fd >=0) {
             DOUBLE v;
-            pread64(fd, &v, sizeof(DOUBLE), addr); 
+            pread64(fd, &v, sizeof(DOUBLE), addr);
             close(fd);
-            return v; 
+            return v;
         }
     return -1.0;
 }
@@ -897,9 +904,9 @@ QWORD getQword(unsigned long addr) {
         int fd = open(memPath, O_RDONLY);
         if (fd >=0) {
             QWORD v;
-            pread64(fd, &v, sizeof(QWORD), addr); 
+            pread64(fd, &v, sizeof(QWORD), addr);
             close(fd);
-            return v; 
+            return v;
         }
     return -1;
 }
@@ -907,9 +914,9 @@ WORD getWord(unsigned long addr) {
         int fd = open(memPath, O_RDONLY);
         if (fd >=0) {
             WORD v;
-            pread64(fd, &v, sizeof(WORD), addr); 
+            pread64(fd, &v, sizeof(WORD), addr);
             close(fd);
-            return v; 
+            return v;
         }
 
     return -1;
@@ -918,9 +925,9 @@ BYTE getByte(unsigned long addr) {
         int fd = open(memPath, O_RDONLY);
         if (fd >=0) {
             BYTE v;
-            pread64(fd, &v, sizeof(BYTE), addr); 
+            pread64(fd, &v, sizeof(BYTE), addr);
             close(fd);
-            return v; 
+            return v;
         }
     return -1;
 }
@@ -1003,163 +1010,174 @@ vector < unsigned long > MemorySearch(const char* value, int type)
 	if (strstr(value, R_SEPARATE) && !strstr(value, U_SEPARATE)) {
 		return MemorySearchRange(value, type);
 	}
+        //只读打开mem内存文件
+        int mem = open(memPath, O_RDONLY);
+        //只读打开maps内存映射文件
+        FILE* maps = fopen(mapsPath, "r");
+        LOGI("memPath=%s,mapsPath=%s,mem=%d,maps=%d",memPath, mapsPath, mem, maps == nullptr);
 
-		//只读打开mem内存文件
-		int mem = open(memPath, O_RDONLY);
-		//只读打开maps内存映射文件
-		FILE* maps = fopen(mapsPath, "r");
-		if (mem >= 0 && maps)
-		{
+        struct stat st;
+        int statres=stat(memPath, &st);
+        uid_t my_uid = getuid();
+        LOGI("文件: %s", memPath);
+        if(my_uid == st.st_uid){
+          LOGI("my_uid:%d 和文件uid相同,statres=%d",my_uid,statres);
+        }else{
+          LOGI("my_uid:%d 和文件uid:%d不相同 statres=%d",my_uid,st.st_uid,statres);
+        }
+        if (mem >= 0 && maps){
+                //清空搜索结果列表
+                //clearResultList();
+                char mapLine[1024];  //用于存储每行读取到的信息
+                unsigned long start; //存储内存起始地址
+                unsigned long end;   //存储内存结束地址
+                LOGI("MemorySearch内部4");
+                //逐行读取maps文件每行信息
+                while (fgets(mapLine, sizeof(mapLine), maps))
+                {
+                        //如果当前行匹配内存标志则进行搜索
+                        if (BCMAPSFLAG(mapLine, memory))
+                        {
+                                //从该行中解析出内存区域的起始和结束地址
+                                sscanf(mapLine, "%lx-%lx", &start, &end);
+                                int size = end - start; //计算内存区域的大小
+                                void* buf = (void*)malloc(size);//存储指向起始地址的指针
+                                int ret = pread64(mem, buf, size, start);//buf指向起始地址
 
-			//清空搜索结果列表
-			//clearResultList();
-
-			char mapLine[1024];  //用于存储每行读取到的信息
-			unsigned long start; //存储内存起始地址
-			unsigned long end;   //存储内存结束地址
-			//逐行读取maps文件每行信息
-			while (fgets(mapLine, sizeof(mapLine), maps))
-			{
-				//如果当前行匹配内存标志则进行搜索
-				if (BCMAPSFLAG(mapLine, memory))
-				{
-					//从该行中解析出内存区域的起始和结束地址
-					sscanf(mapLine, "%lx-%lx", &start, &end);
-					int size = end - start; //计算内存区域的大小
-					void* buf = (void*)malloc(size);//存储指向起始地址的指针
-					int ret = pread64(mem, buf, size, start);//buf指向起始地址
-					switch (type)
-					{
-					case TYPE_DWORD:
-					{
-						DWORD v = atoi(value);//存储要搜索的数值
-						int increment = sizeof(DWORD);//偏移增量
-						if (ret == size)
-						{
-							int index = 0;//存储偏移
-							while (index < size)
-							{
-								//如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
-								if (*(DWORD*)((char*)buf + index) == v)
-								{
-									outcomeList.push_back(start + index);
-								}
-								index += increment;//偏移移动到下一个位置
-							}
-						}
-					}
-					break;
-					case TYPE_FLOAT:
-					{
-						FLOAT v = atof(value);
-						int increment = sizeof(FLOAT);//偏移增量
-						if (ret == size)
-						{
-							int index = 0;//存储偏移
-							while (index < size)
-							{
-								//如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
-								if (*(FLOAT*)((char*)buf + index) == v)
-								{
-									outcomeList.push_back(start + index);
-								}
-								index += increment;//偏移移动到下一个位置
-							}
-						}
-					}
-					break;
-					case TYPE_DOUBLE:
-					{
-						DOUBLE v = strtod(value, NULL);
-						//DOUBLE v = atof(value);
-						int increment = sizeof(DOUBLE);//偏移增量
-						if (ret == size)
-						{
-							int index = 0;//存储偏移
-							while (index < size)
-							{
-								//如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
-								if (*(DOUBLE*)((char*)buf + index) == v)
-								{
-									outcomeList.push_back(start + index);
-								}
-								index += increment;//偏移移动到下一个位置
-							}
-						}
-					}
-					break;
-					case TYPE_QWORD:
-					{
-						QWORD v = atoll(value);
-						int increment = sizeof(QWORD);//偏移增量
-						if (ret == size)
-						{
-							int index = 0;//存储偏移
-							while (index < size)
-							{
-								//如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
-								if (*(QWORD*)((char*)buf + index) == v)
-								{
-									outcomeList.push_back(start + index);
-								}
-								index += increment;//偏移移动到下一个位置
-							}
-						}
-					}
-					break;
-					case TYPE_WORD:
-					{
-						WORD v = (WORD)atoi(value);
-						int increment = sizeof(WORD);//偏移增量
-						if (ret == size)
-						{
-							int index = 0;//存储偏移
-							while (index < size)
-							{
-								//如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
-								if (*(WORD*)((char*)buf + index) == v)
-								{
-									outcomeList.push_back(start + index);
-								}
-								index += increment;//偏移移动到下一个位置
-							}
-						}
-					}
-					break;
-					case TYPE_BYTE:
-					{
-						BYTE v = (BYTE)atoi(value);
-						int increment = sizeof(BYTE);//偏移增量
-						if (ret == size)
-						{
-							int index = 0;//存储偏移
-							while (index < size)
-							{
-								//如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
-								if (*(BYTE*)((char*)buf + index) == v)
-								{
-									outcomeList.push_back(start + index);
-								}
-								index += increment;//偏移移动到下一个位置
-							}
-						}
-					}
-					break;
-					}
-					if (buf != NULL) {
-						free(buf);
-					}
-				}
-			}
-		}
-		if (mem >= 0) {
-			close(mem);
-		}
-
-		if (maps) {
-			fclose(maps);
-		}
-
+                                LOGI("MemorySearch内部5,type=%d",type);
+                                switch (type)
+                                {
+                                case TYPE_DWORD:
+                                {
+                                        DWORD v = atoi(value);//存储要搜索的数值
+                                        int increment = sizeof(DWORD);//偏移增量
+                                        if (ret == size)
+                                        {
+                                                int index = 0;//存储偏移
+                                                while (index < size)
+                                                {
+                                                        //如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
+                                                        if (*(DWORD*)((char*)buf + index) == v)
+                                                        {
+                                                                outcomeList.push_back(start + index);
+                                                        }
+                                                        index += increment;//偏移移动到下一个位置
+                                                }
+                                        }
+                                }
+                                break;
+                                case TYPE_FLOAT:
+                                {
+                                        FLOAT v = atof(value);
+                                        int increment = sizeof(FLOAT);//偏移增量
+                                        if (ret == size)
+                                        {
+                                                int index = 0;//存储偏移
+                                                while (index < size)
+                                                {
+                                                        //如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
+                                                        if (*(FLOAT*)((char*)buf + index) == v)
+                                                        {
+                                                                outcomeList.push_back(start + index);
+                                                        }
+                                                        index += increment;//偏移移动到下一个位置
+                                                }
+                                        }
+                                }
+                                break;
+                                case TYPE_DOUBLE:
+                                {
+                                        DOUBLE v = strtod(value, NULL);
+                                        //DOUBLE v = atof(value);
+                                        int increment = sizeof(DOUBLE);//偏移增量
+                                        if (ret == size)
+                                        {
+                                                int index = 0;//存储偏移
+                                                while (index < size)
+                                                {
+                                                        //如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
+                                                        if (*(DOUBLE*)((char*)buf + index) == v)
+                                                        {
+                                                                outcomeList.push_back(start + index);
+                                                        }
+                                                        index += increment;//偏移移动到下一个位置
+                                                }
+                                        }
+                                }
+                                break;
+                                case TYPE_QWORD:
+                                {
+                                        QWORD v = atoll(value);
+                                        int increment = sizeof(QWORD);//偏移增量
+                                        if (ret == size)
+                                        {
+                                                int index = 0;//存储偏移
+                                                while (index < size)
+                                                {
+                                                        //如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
+                                                        if (*(QWORD*)((char*)buf + index) == v)
+                                                        {
+                                                                outcomeList.push_back(start + index);
+                                                        }
+                                                        index += increment;//偏移移动到下一个位置
+                                                }
+                                        }
+                                }
+                                break;
+                                case TYPE_WORD:
+                                {
+                                        WORD v = (WORD)atoi(value);
+                                        int increment = sizeof(WORD);//偏移增量
+                                        if (ret == size)
+                                        {
+                                                int index = 0;//存储偏移
+                                                while (index < size)
+                                                {
+                                                        //如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
+                                                        if (*(WORD*)((char*)buf + index) == v)
+                                                        {
+                                                                outcomeList.push_back(start + index);
+                                                        }
+                                                        index += increment;//偏移移动到下一个位置
+                                                }
+                                        }
+                                }
+                                break;
+                                case TYPE_BYTE:
+                                {
+                                        BYTE v = (BYTE)atoi(value);
+                                        int increment = sizeof(BYTE);//偏移增量
+                                        if (ret == size)
+                                        {
+                                                int index = 0;//存储偏移
+                                                while (index < size)
+                                                {
+                                                        //如果当前buf+偏移中的数据等于要查找的数据则将该地址加入搜索结果列表中
+                                                        if (*(BYTE*)((char*)buf + index) == v)
+                                                        {
+                                                                outcomeList.push_back(start + index);
+                                                        }
+                                                        index += increment;//偏移移动到下一个位置
+                                                }
+                                        }
+                                }
+                                break;
+                                }
+                                if (buf != NULL) {
+                                        free(buf);
+                                }
+                        }
+                }
+        }
+        else{
+          LOGI("没有打开内存映射文件");
+        }
+        if (mem >= 0) {
+          close(mem);
+        }
+        if (maps) {
+                fclose(maps);
+        }
 	return outcomeList;
 }
 
@@ -2421,14 +2439,14 @@ int MemoryOffsetWrite(const char* value, int type, unsigned long offset, bool is
 		for (int i = 0; i < outcomeList.size(); i++) {
 			if (isSecureWrites) {
                setAddrVisitP(outcomeList[i] + offset,6);
-            }   
+            }
 			if (isFree) {
 				addFreezeItem(value, outcomeList[i] + offset, type);
 				startAllFreeze();
 			}
 			else {
                 removeFreezeItem(outcomeList[i] + offset);
-               
+
 				switch (type)
 				{
 				case TYPE_DWORD:
@@ -2468,8 +2486,8 @@ int MemoryOffsetWrite(const char* value, int type, unsigned long offset, bool is
 				}
 				break;
 				}
-			    
-				
+
+
 			}
 		}
 		return 0;
@@ -2678,7 +2696,7 @@ void* freezeThread(void* arg)
 				//遍历 内存修改 冻结列表的所有项目
 				for (int i = 0; i < FreezeList.size(); i++)
 				{
-                    
+
 					switch (FreezeList[i].type)
 					{
 					case TYPE_DWORD:
@@ -2802,7 +2820,7 @@ char* getMemoryAddrMapLine(unsigned long address) {
 /// <param name="mapLine"></param>
 /// <returns>内存名称字符串</returns>
 char* getMapLineMemoryAreaName(const char* mapLine) {
-	//jh和j 模拟器cd和xa 
+	//jh和j 模拟器cd和xa
 
 	if (BCMAPSFLAG(mapLine, RANGE_C_HEAP)) {
 		return "C堆内存 [Ch: C++ heap]";

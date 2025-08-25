@@ -1,4 +1,7 @@
 #!/bin/bash
+adb uninstall com.jimo.app
+adb uninstall com.mi.earphone
+adb install xiaomi.apk
 set -e
 cd "$(dirname "$0")"
 

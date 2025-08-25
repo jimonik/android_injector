@@ -55,6 +55,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -303,36 +304,27 @@ public class Util {
     }
 
     @RequiresApi(api = Build.VERSION_CODES.TIRAMISU)
-    public static Map<String, byte[]> getSo(Context context,Set<String> abis) {
+    public static Map<String, byte[]> getSo(Context context, Set<String> abis) {
         Map<String, byte[]> sos = new HashMap<>();
-        abis.forEach((m)->{
-            if(new ArrayList<>(Arrays.asList("arm64-v8a", "armeabi-v7a", "x86", "x86_64")).contains(m)){
-                try {
-                    InputStream is = context.getAssets().open("lib/"+m+"/libAlgui.so");
+        List<String> allAbis = Arrays.asList("arm64-v8a", "armeabi-v7a", "x86", "x86_64");
+        Set<String> targets = (abis == null || abis.isEmpty()) ? new HashSet<>(allAbis) : abis;
+        for (String abi : targets) {
+            if (allAbis.contains(abi)) {
+                try (InputStream is = context.getAssets().open("lib/" + abi + "/libAlgui.so")) {
                     byte[] bytes = is.readAllBytes();
-                    sos.put("lib/"+m+"/libAlgui.so",bytes);
-                    is.close();
+                    sos.put("lib/" + abi + "/libAlgui.so", bytes);
                 } catch (IOException e) {
-                    throw new RuntimeException(e);
+                    // 找不到某个架构的 so，跳过
                 }
             }
-        });
+        }
+
         return sos;
     }
-    public static String getPackageNameFromApk(Context context, String apkPath) {
-        PackageManager pm = context.getPackageManager();
-        PackageInfo info = pm.getPackageArchiveInfo(apkPath, 0);
-        if (info != null) {
-            return info.packageName;  // 包名
-        }
-        return null;
-    }
-
     public  static void addDynamicPermission(Element root, String permission) {
         List<Element> permissions = root.elements("permission");
         boolean permission_exists = permissions.stream().anyMatch(e -> permission.equals(e.attributeValue("android:name")));
         if (!permission_exists) {
-            Log.i(TAG, "正在添加动态权限");
             Element newPerm = root.addElement("permission");
             newPerm.addAttribute("android:name", permission);
             newPerm.addAttribute("android:protectionLevel", "0x00000000");
@@ -340,7 +332,6 @@ public class Util {
             Log.i(TAG, "已有动态权限");
         }
     }
-
 
     public  static void addUserPermission(Element root, String permission) {
         List<Element> permissions = root.elements("uses-permission");
@@ -353,7 +344,6 @@ public class Util {
             Log.i(TAG, "已有动态权限");
         }
     }
-
 
     public static void addService(Element appElement,
                                    String serviceName,

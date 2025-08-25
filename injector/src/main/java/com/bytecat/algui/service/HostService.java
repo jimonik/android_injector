@@ -9,7 +9,6 @@ import android.os.IBinder;
 import android.os.RemoteException;
 
 import com.bytecat.algui.AlguiHacker.AlguiNativeMemTool;
-import com.bytecat.algui.MemApp;
 import com.bytecat.algui.ICommandService;
 public class HostService extends Service {
     private final ICommandService.Stub binder = new ICommandService.Stub() {
@@ -31,6 +30,7 @@ public class HostService extends Service {
         }
         @Override
         public void bindAidlToApp()  {}
+
 
 
         @Override

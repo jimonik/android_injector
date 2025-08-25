@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
+import android.util.Log;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.Toast;
@@ -88,7 +89,8 @@ public class ConnectActivity extends AppCompatActivity {
 
             try {
                 if (service.isAidlConnectApp()) {
-                    bind.tvMainProcessPid.setText("PID:"+service.getPid());
+                    int mainProcessPid = service.getPid();
+                    bind.tvMainProcessPid.setText("PID:"+mainProcessPid);
                     bind.connectStatus2.setText("连接成功");
                     bind.connectStatus2.setTextColor(getColor(R.color.black));
                     bind.statusImg2.setBackground(getDrawable(R.drawable.status_connect));
@@ -130,8 +132,8 @@ public class ConnectActivity extends AppCompatActivity {
                                 Intent data = result.getData();
                                 if (data != null) {
                                     String apkPath = data.getStringExtra("sourceDir");
-                                    String packetName=Util.getPackageNameFromApk(this,apkPath);
-                                    bind.packetName.setText("已选择"+Util.getPackageNameFromApk(this,apkPath));
+                                    String packetName = data.getStringExtra("packageName");
+                                    bind.packetName.setText("已选择"+packetName);
                                     Intent intent = new Intent(ApiConstant.CommandServiceName);
                                     intent.setPackage(packetName);
                                     try {unbindService(connection);}catch (Exception ignore){}
@@ -243,6 +245,7 @@ public class ConnectActivity extends AppCompatActivity {
                     return;
                 }
                 try {
+                    service.clearResultList();
                     long[] res = service.MemorySearch(bind.searchText.getText().toString(), typeBean.value);
                     Toast.makeText(ConnectActivity.this, Arrays.toString(res),Toast.LENGTH_SHORT).show();
                 } catch (RemoteException e) {
@@ -255,18 +258,15 @@ public class ConnectActivity extends AppCompatActivity {
         bind.test.setOnClickListener(v -> {
             if(service!=null){
                 try {
-                    Toast.makeText(ConnectActivity.this, service.test(),Toast.LENGTH_SHORT).show();
+                    Toast.makeText(ConnectActivity.this, service.getResultCount()+service.test(),Toast.LENGTH_SHORT).show();
                 } catch (RemoteException e) {
                     throw new RuntimeException(e);
                 }
             }else{
                 Toast.makeText(this, "请先连接", Toast.LENGTH_SHORT).show();
             }
-
         });
-
     }
-
     @Override
     protected void onDestroy() {
         super.onDestroy();

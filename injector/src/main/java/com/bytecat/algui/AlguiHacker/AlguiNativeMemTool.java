@@ -4,7 +4,6 @@ public class AlguiNativeMemTool {
         System.loadLibrary("Algui");
     }
     //初始化
-    public static native void init(int pid); // 设置目标包名 【注意：这是初始化函数，不调用此函数的话其它内存操作均失效】
     public static native void setIsSecureWrites(boolean sw);// 设置安全写入启用状态
 
     //模块[动/静]态基址偏移内存修改

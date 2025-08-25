@@ -62,6 +62,8 @@ public class CommandService extends Service {
             bindService(intent, connection, Context.BIND_AUTO_CREATE);
         }
 
+
+
         @Override
         public String test() throws RemoteException {
             try {

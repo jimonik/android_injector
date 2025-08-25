@@ -47,6 +47,7 @@ public class AppListActivity extends AppCompatActivity {
                 appInfo -> {
             Intent data = new Intent();
             data.putExtra("sourceDir",appInfo.applicationInfo.sourceDir );
+            data.putExtra("packageName",appInfo.applicationInfo.packageName );
             setResult(RESULT_OK, data);
             finish();
         });
