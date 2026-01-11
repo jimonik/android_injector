@@ -247,7 +247,14 @@ public class ConnectActivity extends AppCompatActivity {
                 try {
                     service.clearResultList();
                     long[] res = service.MemorySearch(bind.searchText.getText().toString(), typeBean.value);
-                    Toast.makeText(ConnectActivity.this, Arrays.toString(res),Toast.LENGTH_SHORT).show();
+                    // 结果可能很多，直接 Arrays.toString 会卡 UI / 甚至导致 Binder 事务过大
+                    int showN = Math.min(res.length, 20);
+                    String preview = Arrays.toString(Arrays.copyOf(res, showN));
+                    Toast.makeText(
+                            ConnectActivity.this,
+                            "返回条数=" + res.length + "，预览前" + showN + "条=" + preview,
+                            Toast.LENGTH_SHORT
+                    ).show();
                 } catch (RemoteException e) {
                     throw new RuntimeException(e);
                 }
@@ -255,10 +262,24 @@ public class ConnectActivity extends AppCompatActivity {
                 Toast.makeText(this, "请先连接", Toast.LENGTH_SHORT).show();
             }
         });
-        bind.test.setOnClickListener(v -> {
+        bind.edit.setOnClickListener(v -> {
             if(service!=null){
                 try {
-                    Toast.makeText(ConnectActivity.this, service.getResultCount()+service.test(),Toast.LENGTH_SHORT).show();
+                    if(typeBean==null){
+                        Toast.makeText(ConnectActivity.this,"请先选择写入的数据类型(与搜索类型一致)",Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    int count = service.getResultCount();
+                    if(count <= 0){
+                        Toast.makeText(ConnectActivity.this,"请先搜索到结果后再写入",Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    int r = service.MemoryOffsetWrite(bind.editText.getText().toString(), typeBean.value, 0, false);
+                    Toast.makeText(
+                            ConnectActivity.this,
+                            "写入完成，结果数=" + count + "，返回码=" + r,
+                            Toast.LENGTH_SHORT
+                    ).show();
                 } catch (RemoteException e) {
                     throw new RuntimeException(e);
                 }

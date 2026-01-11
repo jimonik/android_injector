@@ -244,12 +244,31 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"/>
                 </RelativeLayout>
+                <RelativeLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        android:id="@+id/editTip"
+                        android:text="修改成："
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"/>
+                    <EditText
+                        android:text="120"
+                        android:id="@+id/editText"
+                        android:layout_width="match_parent"
+                        android:layout_toStartOf="@+id/edit"
+                        android:layout_toEndOf="@+id/editTip"
+                        android:layout_height="wrap_content"/>
+
+                    <Button
+                        android:text="修改"
+                        android:layout_alignParentEnd="true"
+                        android:id="@+id/edit"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"/>
+                </RelativeLayout>
             </LinearLayout>
-            <Button
-                android:id="@+id/test"
-                android:text="test"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"/>
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

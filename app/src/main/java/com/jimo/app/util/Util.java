@@ -47,7 +47,10 @@ import com.android.tools.smali.dexlib2.writer.io.FileDataStore;
 import com.android.tools.smali.dexlib2.writer.pool.DexPool;
 import com.google.common.collect.ImmutableList;
 
+import org.dom4j.Attribute;
 import org.dom4j.Element;
+import org.dom4j.Namespace;
+import org.dom4j.QName;
 
 import java.io.File;
 import java.io.IOException;
@@ -65,6 +68,42 @@ import in.sunilpaulmathew.sCommon.FileUtils.sFileUtils;
 
 public class Util {
     public static String TAG="emmmmmmmmm";
+
+    /**
+     * 以正确的 android 命名空间写入/覆盖属性，避免出现
+     * “android:extractNativeLibs 有两个，一个带 namespace 一个不带”的情况。
+     */
+    public static void setAndroidAttr(Element element, String localName, String value) {
+        if (element == null) return;
+        Namespace androidNs = element.getNamespaceForPrefix("android");
+        if (androidNs == null || androidNs.getURI() == null || androidNs.getURI().isEmpty()) {
+            androidNs = Namespace.get("android", "http://schemas.android.com/apk/res/android");
+        }
+
+        // 清理同名但 namespace 不一致的脏属性（避免双 android:xxx）
+        List<Attribute> toRemove = new ArrayList<>();
+        for (Object obj : element.attributes()) {
+            if (!(obj instanceof Attribute)) continue;
+            Attribute attr = (Attribute) obj;
+            if ("android".equals(attr.getNamespacePrefix()) && localName.equals(attr.getName())) {
+                String uri = attr.getNamespaceURI();
+                if (uri == null || !uri.equals(androidNs.getURI())) {
+                    toRemove.add(attr);
+                }
+            }
+        }
+        for (Attribute attr : toRemove) {
+            element.remove(attr);
+        }
+
+        QName qName = new QName(localName, androidNs);
+        Attribute exist = element.attribute(qName);
+        if (exist != null) {
+            exist.setValue(value);
+        } else {
+            element.addAttribute(qName, value);
+        }
+    }
 
 
     public  static boolean isAppInstalled(Context context, String packageName) {

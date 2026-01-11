@@ -10,9 +10,11 @@
 #include <string>
 #include <android/log.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
 using namespace std;
 
 #include <errno.h>
+#include <string.h>
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "emmmmmmmmmmmmm", __VA_ARGS__)
 
@@ -994,6 +996,50 @@ void setMemoryArea(const char* memoryArea)
 	memoryMaps = strdup(memoryArea);
 	isMapsMemArea = true;
 }
+
+// maps 行示例：
+// 70a4b00000-70a4d00000 r-xp 00000000 ... /data/app/xxx/base.apk
+static inline bool BCMAPS_READABLE_LINE(const char* mapLine) {
+	const char* p = strchr(mapLine, ' ');
+	if (!p) return false;
+	while (*p == ' ') ++p;
+	return *p == 'r';
+}
+
+// 读取“自身进程”内存：不依赖 /proc/self/mem（很多设备会 Permission denied）
+static inline ssize_t BCMEM_READ_SELF(unsigned long addr, void* out, size_t size) {
+	struct iovec local_iov;
+	local_iov.iov_base = out;
+	local_iov.iov_len = size;
+	struct iovec remote_iov;
+	remote_iov.iov_base = (void*)addr;
+	remote_iov.iov_len = size;
+	return process_vm_readv(getpid(), &local_iov, 1, &remote_iov, 1, 0);
+}
+
+static inline ssize_t BCMEM_WRITE_SELF(unsigned long addr, const void* data, size_t size) {
+	struct iovec local_iov;
+	local_iov.iov_base = (void*)data;
+	local_iov.iov_len = size;
+	struct iovec remote_iov;
+	remote_iov.iov_base = (void*)addr;
+	remote_iov.iov_len = size;
+	return process_vm_writev(getpid(), &local_iov, 1, &remote_iov, 1, 0);
+}
+
+static inline void BCMEM_SEARCH_BYTE_IN_BUF(unsigned long baseAddr, const unsigned char* buf, size_t len, unsigned char target, vector<unsigned long>& out, size_t maxResults) {
+	const unsigned char* p = buf;
+	size_t remaining = len;
+	while (remaining > 0 && out.size() < maxResults) {
+		const void* hit = memchr(p, target, remaining);
+		if (!hit) break;
+		size_t off = (const unsigned char*)hit - buf;
+		out.push_back(baseAddr + off);
+		size_t adv = off + 1;
+		p = buf + adv;
+		remaining = len - adv;
+	}
+}
 /// <summary>
 /// 内存搜索
 /// </summary>
@@ -1014,6 +1060,12 @@ vector < unsigned long > MemorySearch(const char* value, int type)
         int mem = open(memPath, O_RDONLY);
         //只读打开maps内存映射文件
         FILE* maps = fopen(mapsPath, "r");
+		if (mem < 0) {
+			LOGI("open(%s) failed errno=%d %s", memPath, errno, strerror(errno));
+		}
+		if (!maps) {
+			LOGI("fopen(%s) failed errno=%d %s", mapsPath, errno, strerror(errno));
+		}
         LOGI("memPath=%s,mapsPath=%s,mem=%d,maps=%d",memPath, mapsPath, mem, maps == nullptr);
 
         struct stat st;
@@ -1169,6 +1221,116 @@ vector < unsigned long > MemorySearch(const char* value, int type)
                         }
                 }
         }
+        else if (maps) {
+			// Android 上很多设备/版本会被 SELinux 拦截打开 /proc/self/mem（即使是自身进程）
+			// 这里做一个兜底：不走 /proc/self/mem，改用 process_vm_readv 读取“自身进程”内存分块扫描
+			LOGI("fallback: /proc/self/mem 不可用，使用 process_vm_readv 分块扫描（仅扫描 maps 中可读段）");
+			const size_t kChunk = 1024 * 1024; // 1MB
+			// 注意：结果会通过 AIDL 返回到外部 app，Binder 单次事务大小有限（默认约 1MB）。
+			// long 8 字节，20000 个约 160KB（更安全）；200000 个约 1.6MB（很容易 TransactionTooLarge）。
+			const size_t kMaxResults = 20000; // 防止 BYTE/ALL 内存导致 OOM/卡死/事务过大
+			const size_t kMaxScanBytes = 256ull * 1024 * 1024; // 单次最多扫描 256MB，避免长时间阻塞
+			size_t scanned = 0;
+			char mapLine[1024];
+			unsigned long start;
+			unsigned long end;
+			while (fgets(mapLine, sizeof(mapLine), maps)) {
+				if (!BCMAPSFLAG(mapLine, memory)) continue;
+				if (!BCMAPS_READABLE_LINE(mapLine)) continue;
+				sscanf(mapLine, "%lx-%lx", &start, &end);
+				if (end <= start) continue;
+				for (unsigned long addr = start; addr < end;) {
+					if (outcomeList.size() >= kMaxResults) {
+						LOGI("fallback: reach max results=%d, stop scan", (int)kMaxResults);
+						goto fallback_done;
+					}
+					if (scanned >= kMaxScanBytes) {
+						LOGI("fallback: reach max scan bytes=%ld, stop scan", (long)kMaxScanBytes);
+						goto fallback_done;
+					}
+					size_t want = (size_t) (end - addr);
+					if (want > kChunk) want = kChunk;
+					// 对齐读取长度，避免后面按 sizeof(type) 读越界
+					size_t step = 1;
+					switch (type) {
+					case TYPE_DWORD: step = sizeof(DWORD); break;
+					case TYPE_FLOAT: step = sizeof(FLOAT); break;
+					case TYPE_DOUBLE: step = sizeof(DOUBLE); break;
+					case TYPE_QWORD: step = sizeof(QWORD); break;
+					case TYPE_WORD: step = sizeof(WORD); break;
+					case TYPE_BYTE: step = sizeof(BYTE); break;
+					default: step = 1; break;
+					}
+					if (want < step) break;
+					want = want - (want % step);
+
+					static thread_local std::vector<unsigned char> buf;
+					buf.resize(want);
+					ssize_t r = BCMEM_READ_SELF(addr, buf.data(), want);
+					if (r <= 0) {
+						// EFAULT/EINVAL 常见：跳过到下一页边界，避免死循环
+						unsigned long next = (addr + 4096) & ~4095ul;
+						if (next <= addr) next = addr + 4096;
+						addr = next;
+						continue;
+					}
+					size_t got = (size_t)r;
+					scanned += got;
+
+					switch (type) {
+					case TYPE_DWORD: {
+						DWORD v = atoi(value);
+						for (size_t off = 0; off + sizeof(DWORD) <= got && outcomeList.size() < kMaxResults; off += sizeof(DWORD)) {
+							DWORD cur;
+							memcpy(&cur, buf.data() + off, sizeof(DWORD));
+							if (cur == v) outcomeList.push_back(addr + off);
+						}
+					} break;
+					case TYPE_FLOAT: {
+						FLOAT v = atof(value);
+						for (size_t off = 0; off + sizeof(FLOAT) <= got && outcomeList.size() < kMaxResults; off += sizeof(FLOAT)) {
+							FLOAT cur;
+							memcpy(&cur, buf.data() + off, sizeof(FLOAT));
+							if (cur == v) outcomeList.push_back(addr + off);
+						}
+					} break;
+					case TYPE_DOUBLE: {
+						DOUBLE v = strtod(value, NULL);
+						for (size_t off = 0; off + sizeof(DOUBLE) <= got && outcomeList.size() < kMaxResults; off += sizeof(DOUBLE)) {
+							DOUBLE cur;
+							memcpy(&cur, buf.data() + off, sizeof(DOUBLE));
+							if (cur == v) outcomeList.push_back(addr + off);
+						}
+					} break;
+					case TYPE_QWORD: {
+						QWORD v = atoll(value);
+						for (size_t off = 0; off + sizeof(QWORD) <= got && outcomeList.size() < kMaxResults; off += sizeof(QWORD)) {
+							QWORD cur;
+							memcpy(&cur, buf.data() + off, sizeof(QWORD));
+							if (cur == v) outcomeList.push_back(addr + off);
+						}
+					} break;
+					case TYPE_WORD: {
+						WORD v = (WORD)atoi(value);
+						for (size_t off = 0; off + sizeof(WORD) <= got && outcomeList.size() < kMaxResults; off += sizeof(WORD)) {
+							WORD cur;
+							memcpy(&cur, buf.data() + off, sizeof(WORD));
+							if (cur == v) outcomeList.push_back(addr + off);
+						}
+					} break;
+					case TYPE_BYTE: {
+						BYTE v = (BYTE)atoi(value);
+						BCMEM_SEARCH_BYTE_IN_BUF(addr, buf.data(), got, (unsigned char)v, outcomeList, kMaxResults);
+					} break;
+					default:
+						break;
+					}
+					addr += got;
+				}
+			}
+fallback_done:
+			LOGI("fallback done: scannedBytes=%ld, results=%d", (long)scanned, (int)outcomeList.size());
+		}
         else{
           LOGI("没有打开内存映射文件");
         }
@@ -1193,6 +1355,12 @@ vector < unsigned long > MemorySearchRange(const char* value, int type)
 		int mem = open(memPath, O_RDONLY);
 		//只读打开maps内存映射文件
 		FILE* maps = fopen(mapsPath, "r");
+		if (mem < 0) {
+			LOGI("open(%s) failed errno=%d %s", memPath, errno, strerror(errno));
+		}
+		if (!maps) {
+			LOGI("fopen(%s) failed errno=%d %s", mapsPath, errno, strerror(errno));
+		}
 		if (mem >= 0 && maps)
 		{
 			//清空搜索结果列表
@@ -1349,6 +1517,177 @@ vector < unsigned long > MemorySearchRange(const char* value, int type)
 
 				}
 			}
+		}
+		else if (maps) {
+			LOGI("fallback: /proc/self/mem 不可用，使用 process_vm_readv 分块 Range 扫描（仅扫描 maps 中可读段）");
+			const size_t kChunk = 1024 * 1024; // 1MB
+			const size_t kMaxResults = 20000;
+			const size_t kMaxScanBytes = 256ull * 1024 * 1024;
+			size_t scanned = 0;
+			char mapLine[1024];
+			unsigned long start;
+			unsigned long end;
+			char formatString[50];
+			while (fgets(mapLine, sizeof(mapLine), maps)) {
+				if (!BCMAPSFLAG(mapLine, memory)) continue;
+				if (!BCMAPS_READABLE_LINE(mapLine)) continue;
+				sscanf(mapLine, "%lx-%lx", &start, &end);
+				if (end <= start) continue;
+				switch (type) {
+				case TYPE_DWORD: {
+					DWORD minv, maxv;
+					sprintf(formatString, "%s%s%s", "%d", R_SEPARATE, "%d");
+					sscanf(value, formatString, &minv, &maxv);
+					for (unsigned long addr = start; addr < end;) {
+						if (outcomeList.size() >= kMaxResults) goto range_fallback_done;
+						if (scanned >= kMaxScanBytes) goto range_fallback_done;
+						size_t want = (size_t)(end - addr);
+						if (want > kChunk) want = kChunk;
+						if (want < sizeof(DWORD)) break;
+						want = want - (want % sizeof(DWORD));
+						static thread_local std::vector<unsigned char> buf;
+						buf.resize(want);
+						ssize_t r = BCMEM_READ_SELF(addr, buf.data(), want);
+						if (r <= 0) { addr = ((addr + 4096) & ~4095ul); continue; }
+						size_t got = (size_t)r;
+						scanned += got;
+						for (size_t off = 0; off + sizeof(DWORD) <= got && outcomeList.size() < kMaxResults; off += sizeof(DWORD)) {
+							DWORD cur;
+							memcpy(&cur, buf.data() + off, sizeof(DWORD));
+							if (cur >= minv && cur <= maxv) outcomeList.push_back(addr + off);
+						}
+						addr += got;
+					}
+				} break;
+				case TYPE_FLOAT: {
+					FLOAT minv, maxv;
+					sprintf(formatString, "%s%s%s", "%f", R_SEPARATE, "%f");
+					sscanf(value, formatString, &minv, &maxv);
+					for (unsigned long addr = start; addr < end;) {
+						if (outcomeList.size() >= kMaxResults) goto range_fallback_done;
+						if (scanned >= kMaxScanBytes) goto range_fallback_done;
+						size_t want = (size_t)(end - addr);
+						if (want > kChunk) want = kChunk;
+						if (want < sizeof(FLOAT)) break;
+						want = want - (want % sizeof(FLOAT));
+						static thread_local std::vector<unsigned char> buf;
+						buf.resize(want);
+						ssize_t r = BCMEM_READ_SELF(addr, buf.data(), want);
+						if (r <= 0) { addr = ((addr + 4096) & ~4095ul); continue; }
+						size_t got = (size_t)r;
+						scanned += got;
+						for (size_t off = 0; off + sizeof(FLOAT) <= got && outcomeList.size() < kMaxResults; off += sizeof(FLOAT)) {
+							FLOAT cur;
+							memcpy(&cur, buf.data() + off, sizeof(FLOAT));
+							if (cur >= minv && cur <= maxv) outcomeList.push_back(addr + off);
+						}
+						addr += got;
+					}
+				} break;
+				case TYPE_DOUBLE: {
+					DOUBLE minv, maxv;
+					sprintf(formatString, "%s%s%s", "%lf", R_SEPARATE, "%lf");
+					sscanf(value, formatString, &minv, &maxv);
+					for (unsigned long addr = start; addr < end;) {
+						if (outcomeList.size() >= kMaxResults) goto range_fallback_done;
+						if (scanned >= kMaxScanBytes) goto range_fallback_done;
+						size_t want = (size_t)(end - addr);
+						if (want > kChunk) want = kChunk;
+						if (want < sizeof(DOUBLE)) break;
+						want = want - (want % sizeof(DOUBLE));
+						static thread_local std::vector<unsigned char> buf;
+						buf.resize(want);
+						ssize_t r = BCMEM_READ_SELF(addr, buf.data(), want);
+						if (r <= 0) { addr = ((addr + 4096) & ~4095ul); continue; }
+						size_t got = (size_t)r;
+						scanned += got;
+						for (size_t off = 0; off + sizeof(DOUBLE) <= got && outcomeList.size() < kMaxResults; off += sizeof(DOUBLE)) {
+							DOUBLE cur;
+							memcpy(&cur, buf.data() + off, sizeof(DOUBLE));
+							if (cur >= minv && cur <= maxv) outcomeList.push_back(addr + off);
+						}
+						addr += got;
+					}
+				} break;
+				case TYPE_QWORD: {
+					QWORD minv, maxv;
+					sprintf(formatString, "%s%s%s", "%ld", R_SEPARATE, "%ld");
+					sscanf(value, formatString, &minv, &maxv);
+					for (unsigned long addr = start; addr < end;) {
+						if (outcomeList.size() >= kMaxResults) goto range_fallback_done;
+						if (scanned >= kMaxScanBytes) goto range_fallback_done;
+						size_t want = (size_t)(end - addr);
+						if (want > kChunk) want = kChunk;
+						if (want < sizeof(QWORD)) break;
+						want = want - (want % sizeof(QWORD));
+						static thread_local std::vector<unsigned char> buf;
+						buf.resize(want);
+						ssize_t r = BCMEM_READ_SELF(addr, buf.data(), want);
+						if (r <= 0) { addr = ((addr + 4096) & ~4095ul); continue; }
+						size_t got = (size_t)r;
+						scanned += got;
+						for (size_t off = 0; off + sizeof(QWORD) <= got && outcomeList.size() < kMaxResults; off += sizeof(QWORD)) {
+							QWORD cur;
+							memcpy(&cur, buf.data() + off, sizeof(QWORD));
+							if (cur >= minv && cur <= maxv) outcomeList.push_back(addr + off);
+						}
+						addr += got;
+					}
+				} break;
+				case TYPE_WORD: {
+					WORD minv, maxv;
+					sprintf(formatString, "%s%s%s", "%hd", R_SEPARATE, "%hd");
+					sscanf(value, formatString, &minv, &maxv);
+					for (unsigned long addr = start; addr < end;) {
+						if (outcomeList.size() >= kMaxResults) goto range_fallback_done;
+						if (scanned >= kMaxScanBytes) goto range_fallback_done;
+						size_t want = (size_t)(end - addr);
+						if (want > kChunk) want = kChunk;
+						if (want < sizeof(WORD)) break;
+						want = want - (want % sizeof(WORD));
+						static thread_local std::vector<unsigned char> buf;
+						buf.resize(want);
+						ssize_t r = BCMEM_READ_SELF(addr, buf.data(), want);
+						if (r <= 0) { addr = ((addr + 4096) & ~4095ul); continue; }
+						size_t got = (size_t)r;
+						scanned += got;
+						for (size_t off = 0; off + sizeof(WORD) <= got && outcomeList.size() < kMaxResults; off += sizeof(WORD)) {
+							WORD cur;
+							memcpy(&cur, buf.data() + off, sizeof(WORD));
+							if (cur >= minv && cur <= maxv) outcomeList.push_back(addr + off);
+						}
+						addr += got;
+					}
+				} break;
+				case TYPE_BYTE: {
+					BYTE minv, maxv;
+					sprintf(formatString, "%s%s%s", "%hhd", R_SEPARATE, "%hhd");
+					sscanf(value, formatString, &minv, &maxv);
+					for (unsigned long addr = start; addr < end;) {
+						if (outcomeList.size() >= kMaxResults) goto range_fallback_done;
+						if (scanned >= kMaxScanBytes) goto range_fallback_done;
+						size_t want = (size_t)(end - addr);
+						if (want > kChunk) want = kChunk;
+						if (want < sizeof(BYTE)) break;
+						static thread_local std::vector<unsigned char> buf;
+						buf.resize(want);
+						ssize_t r = BCMEM_READ_SELF(addr, buf.data(), want);
+						if (r <= 0) { addr = ((addr + 4096) & ~4095ul); continue; }
+						size_t got = (size_t)r;
+						scanned += got;
+						for (size_t off = 0; off + sizeof(BYTE) <= got && outcomeList.size() < kMaxResults; off += sizeof(BYTE)) {
+							BYTE cur = (BYTE)buf[off];
+							if (cur >= minv && cur <= maxv) outcomeList.push_back(addr + off);
+						}
+						addr += got;
+					}
+				} break;
+				default:
+					break;
+				}
+			}
+range_fallback_done:
+			LOGI("fallback range done: scannedBytes=%ld, results=%d", (long)scanned, (int)outcomeList.size());
 		}
 		if (mem >= 0) {
 			close(mem);
@@ -2434,8 +2773,16 @@ int MemoryOffsetWrite(const char* value, int type, unsigned long offset, bool is
 	int fd = open(memPath, O_RDWR | O_SYNC);
 	//打开maps文件
 	FILE* maps = fopen(mapsPath, "r");
+	if (fd < 0) {
+		LOGI("MemoryOffsetWrite open(%s) failed errno=%d %s", memPath, errno, strerror(errno));
+	}
+	if (!maps) {
+		LOGI("MemoryOffsetWrite fopen(%s) failed errno=%d %s", mapsPath, errno, strerror(errno));
+	}
+
 	if (fd >= 0 && maps)
 	{
+		int success = 0;
 		for (int i = 0; i < outcomeList.size(); i++) {
 			if (isSecureWrites) {
                setAddrVisitP(outcomeList[i] + offset,6);
@@ -2452,37 +2799,37 @@ int MemoryOffsetWrite(const char* value, int type, unsigned long offset, bool is
 				case TYPE_DWORD:
 				{
 					DWORD v = atoi(value);
-					pwrite64(fd, &v, sizeof(DWORD), outcomeList[i] + offset);
+					if (pwrite64(fd, &v, sizeof(DWORD), outcomeList[i] + offset) == sizeof(DWORD)) success++;
 				}
 				break;
 				case TYPE_FLOAT:
 				{
 					FLOAT v = atof(value);
-					pwrite64(fd, &v, sizeof(FLOAT), outcomeList[i] + offset);
+					if (pwrite64(fd, &v, sizeof(FLOAT), outcomeList[i] + offset) == sizeof(FLOAT)) success++;
 				}
 				break;
 				case TYPE_DOUBLE:
 				{
 					DOUBLE v = strtod(value, NULL);
-					pwrite64(fd, &v, sizeof(DOUBLE), outcomeList[i] + offset);
+					if (pwrite64(fd, &v, sizeof(DOUBLE), outcomeList[i] + offset) == sizeof(DOUBLE)) success++;
 				}
 				break;
 				case TYPE_QWORD:
 				{
 					QWORD v = atoll(value);
-					pwrite64(fd, &v, sizeof(QWORD), outcomeList[i] + offset);
+					if (pwrite64(fd, &v, sizeof(QWORD), outcomeList[i] + offset) == sizeof(QWORD)) success++;
 				}
 				break;
 				case TYPE_WORD:
 				{
 					WORD v = (WORD)atoi(value);
-					pwrite64(fd, &v, sizeof(WORD), outcomeList[i] + offset);
+					if (pwrite64(fd, &v, sizeof(WORD), outcomeList[i] + offset) == sizeof(WORD)) success++;
 				}
 				break;
 				case TYPE_BYTE:
 				{
 					BYTE v = (BYTE)atoi(value);
-					pwrite64(fd, &v, sizeof(BYTE), outcomeList[i] + offset);
+					if (pwrite64(fd, &v, sizeof(BYTE), outcomeList[i] + offset) == sizeof(BYTE)) success++;
 				}
 				break;
 				}
@@ -2490,8 +2837,82 @@ int MemoryOffsetWrite(const char* value, int type, unsigned long offset, bool is
 
 			}
 		}
-		return 0;
+		close(fd);
+		fclose(maps);
+		return success > 0 ? 0 : -1;
 	}
+	// fallback：很多设备对 /proc/self/mem 写入会 Permission denied，这里改用 process_vm_writev 写自身进程内存
+	if (maps) fclose(maps);
+	if (isFree) {
+		// 冻结线程内部同样依赖 /proc/self/mem 写入；非 root 机型暂不支持冻结写入
+		LOGI("MemoryOffsetWrite fallback: FREE mode not supported when /proc/self/mem is denied");
+		return -1;
+	}
+	int success = 0;
+	for (int i = 0; i < outcomeList.size(); i++) {
+		unsigned long addr = outcomeList[i] + offset;
+		// 尝试一次写入，不行就 mprotect 一下再重试（对于只读页可能失败，但 Java 堆一般是 rw）
+		switch (type) {
+		case TYPE_DWORD: {
+			DWORD v = atoi(value);
+			ssize_t w = BCMEM_WRITE_SELF(addr, &v, sizeof(DWORD));
+			if (w != sizeof(DWORD)) {
+				setAddrVisitP(addr, 6);
+				w = BCMEM_WRITE_SELF(addr, &v, sizeof(DWORD));
+			}
+			if (w == sizeof(DWORD)) success++;
+		} break;
+		case TYPE_FLOAT: {
+			FLOAT v = atof(value);
+			ssize_t w = BCMEM_WRITE_SELF(addr, &v, sizeof(FLOAT));
+			if (w != sizeof(FLOAT)) {
+				setAddrVisitP(addr, 6);
+				w = BCMEM_WRITE_SELF(addr, &v, sizeof(FLOAT));
+			}
+			if (w == sizeof(FLOAT)) success++;
+		} break;
+		case TYPE_DOUBLE: {
+			DOUBLE v = strtod(value, NULL);
+			ssize_t w = BCMEM_WRITE_SELF(addr, &v, sizeof(DOUBLE));
+			if (w != sizeof(DOUBLE)) {
+				setAddrVisitP(addr, 6);
+				w = BCMEM_WRITE_SELF(addr, &v, sizeof(DOUBLE));
+			}
+			if (w == sizeof(DOUBLE)) success++;
+		} break;
+		case TYPE_QWORD: {
+			QWORD v = atoll(value);
+			ssize_t w = BCMEM_WRITE_SELF(addr, &v, sizeof(QWORD));
+			if (w != sizeof(QWORD)) {
+				setAddrVisitP(addr, 6);
+				w = BCMEM_WRITE_SELF(addr, &v, sizeof(QWORD));
+			}
+			if (w == sizeof(QWORD)) success++;
+		} break;
+		case TYPE_WORD: {
+			WORD v = (WORD)atoi(value);
+			ssize_t w = BCMEM_WRITE_SELF(addr, &v, sizeof(WORD));
+			if (w != sizeof(WORD)) {
+				setAddrVisitP(addr, 6);
+				w = BCMEM_WRITE_SELF(addr, &v, sizeof(WORD));
+			}
+			if (w == sizeof(WORD)) success++;
+		} break;
+		case TYPE_BYTE: {
+			BYTE v = (BYTE)atoi(value);
+			ssize_t w = BCMEM_WRITE_SELF(addr, &v, sizeof(BYTE));
+			if (w != sizeof(BYTE)) {
+				setAddrVisitP(addr, 6);
+				w = BCMEM_WRITE_SELF(addr, &v, sizeof(BYTE));
+			}
+			if (w == sizeof(BYTE)) success++;
+		} break;
+		default:
+			break;
+		}
+	}
+	LOGI("MemoryOffsetWrite fallback done: success=%d total=%d", success, (int)outcomeList.size());
+	return success > 0 ? 0 : -1;
 	if (fd >= 0) {
 		close(fd);
 	}

@@ -136,13 +136,13 @@ public class InjectActivity extends AppCompatActivity {
             Util. addDynamicPermission(root,dynamicPermission);
             runOnUiThread(() -> bind.injectStatus.append("[manifest]添加动态ipc权限:"+dynamicPermission+"\n\n"));
             Element appElement = root.element("application");
-            appElement.addAttribute("android:debuggable","false");
-            appElement.addAttribute("android:isTestOnly","false");
-            appElement.addAttribute("android:extractNativeLibs","true");
             if (appElement == null) {
                 runOnUiThread(() -> bind.injectStatus.append("[manifest]没找到application标签，停止注入\n\n"));
                 return;
             }
+            Util.setAndroidAttr(appElement, "debuggable", "false");
+            Util.setAndroidAttr(appElement, "isTestOnly", "false");
+            Util.setAndroidAttr(appElement, "extractNativeLibs", "true");
 
             Util.addService(appElement, ApiConstant.CommandServiceName, dynamicPermission, "true", ":other", "true", ApiConstant.CommandServiceName, true);
             runOnUiThread(() -> bind.injectStatus.append("[manifest]添加服务:"+ApiConstant.CommandServiceName+"\n\n"));
