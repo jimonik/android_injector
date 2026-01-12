@@ -11,7 +11,6 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
-import android.util.Log;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.Toast;
@@ -34,7 +33,6 @@ import com.jimo.app.bean.MemTypeBean;
 import com.jimo.app.databinding.ActivityConnectBinding;
 import com.jimo.app.util.Util;
 
-import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.Arrays;
 
@@ -68,6 +66,37 @@ public class ConnectActivity extends AppCompatActivity {
     private MemTypeAreaAdapter memAreaAdapter;
     private MemTypeAdapter memTypeAdapter;
     private MemTypeBean typeBean;
+
+    private static int parseIntFlexible(String s) {
+        if (s == null) return 0;
+        s = s.trim();
+        if (s.startsWith("0x") || s.startsWith("0X")) {
+            return (int) Long.parseLong(s.substring(2), 16);
+        }
+        return Integer.parseInt(s);
+    }
+
+    private static long parseLongFlexible(String s) {
+        if (s == null) return 0;
+        s = s.trim();
+        if (s.startsWith("0x") || s.startsWith("0X")) {
+            return Long.parseLong(s.substring(2), 16);
+        }
+        return Long.parseLong(s);
+    }
+
+    private void appendOut(String s) {
+        String old = bind.outputLog.getText() == null ? "" : bind.outputLog.getText().toString();
+        bind.outputLog.setText(old + "\n" + s);
+    }
+
+    private boolean requireConnected() {
+        if (service == null) {
+            Toast.makeText(this, "请先连接", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        return true;
+    }
 
     private void refreshStatus() {
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
@@ -286,6 +315,338 @@ public class ConnectActivity extends AppCompatActivity {
             }else{
                 Toast.makeText(this, "请先连接", Toast.LENGTH_SHORT).show();
             }
+        });
+
+        // ====== 更多功能：全部列出（无弹窗） ======
+        bind.btnResultCount.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                int c = service.getResultCount();
+                appendOut("结果数量=" + c);
+            } catch (RemoteException e) {
+                appendOut("结果数量失败:" + e.getMessage());
+            }
+        });
+        bind.btnResultPreview.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                long[] list = service.getResultList();
+                int showN = Math.min(list.length, 20);
+                appendOut("结果预览前" + showN + "=" + Arrays.toString(Arrays.copyOf(list, showN)));
+            } catch (RemoteException e) {
+                appendOut("结果预览失败:" + e.getMessage());
+            }
+        });
+        bind.btnResultClear.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                int r = service.clearResultList();
+                appendOut("清空结果返回=" + r);
+            } catch (RemoteException e) {
+                appendOut("清空结果失败:" + e.getMessage());
+            }
+        });
+        bind.btnResultExportLocal.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                int count = service.getResultCount();
+                long[] list = service.getResultList();
+                java.io.File dir = getExternalCacheDir();
+                if (dir == null) {
+                    appendOut("导出失败：getExternalCacheDir 为空");
+                    return;
+                }
+                java.io.File out = new java.io.File(dir, "result_list_" + System.currentTimeMillis() + ".txt");
+                java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+                fos.write(("count=" + count + "\n").getBytes());
+                for (long v1 : list) {
+                    fos.write((String.format("0x%X\n", v1)).getBytes());
+                }
+                fos.close();
+                appendOut("已导出：" + out.getAbsolutePath());
+            } catch (Exception e) {
+                appendOut("导出失败:" + e.getMessage());
+            }
+        });
+        bind.btnResultPrintToFile.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                String path = bind.etResultPrintPath.getText().toString().trim();
+                if(path.isEmpty()){
+                    Toast.makeText(this, "请输入目标APP内文件路径", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                int r = service.printResultListToFile(path);
+                appendOut("printResultListToFile 返回=" + r + " path=" + path);
+            } catch (RemoteException e) {
+                appendOut("printResultListToFile 失败:" + e.getMessage());
+            }
+        });
+
+        bind.btnReadAddr.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            if(typeBean == null){
+                Toast.makeText(this, "请先选择数据类型", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                long addr = parseLongFlexible(bind.etAddr.getText().toString());
+                String data = service.getMemoryAddrData(addr, typeBean.value);
+                appendOut("getMemoryAddrData addr=" + String.format("0x%X", addr) + " -> " + data);
+            } catch (Exception e) {
+                appendOut("读地址失败:" + e.getMessage());
+            }
+        });
+        bind.btnWriteAddr.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            if(typeBean == null){
+                Toast.makeText(this, "请先选择数据类型", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                long addr = parseLongFlexible(bind.etAddr.getText().toString());
+                String value = bind.etWriteValue.getText().toString();
+                int r = service.setMemoryAddrValue(value, addr, typeBean.value, false);
+                appendOut("setMemoryAddrValue addr=" + String.format("0x%X", addr) + " value=" + value + " 返回=" + r);
+            } catch (Exception e) {
+                appendOut("写地址失败:" + e.getMessage());
+            }
+        });
+
+        // getXxx 系列（addr 同 etAddr）
+        bind.btnGetDword.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("getDword=" + service.getDword(parseLongFlexible(bind.etAddr.getText().toString()))); }
+            catch (Exception e) { appendOut("getDword失败:" + e.getMessage()); }
+        });
+        bind.btnGetQword.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("getQword=" + service.getQword(parseLongFlexible(bind.etAddr.getText().toString()))); }
+            catch (Exception e) { appendOut("getQword失败:" + e.getMessage()); }
+        });
+        bind.btnGetFloat.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("getFloat=" + service.getFloat(parseLongFlexible(bind.etAddr.getText().toString()))); }
+            catch (Exception e) { appendOut("getFloat失败:" + e.getMessage()); }
+        });
+        bind.btnGetDouble.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("getDouble=" + service.getDouble(parseLongFlexible(bind.etAddr.getText().toString()))); }
+            catch (Exception e) { appendOut("getDouble失败:" + e.getMessage()); }
+        });
+        bind.btnGetWord.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("getWord=" + service.getWord(parseLongFlexible(bind.etAddr.getText().toString()))); }
+            catch (Exception e) { appendOut("getWord失败:" + e.getMessage()); }
+        });
+        bind.btnGetByte.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("getByte=" + service.getByte(parseLongFlexible(bind.etAddr.getText().toString()))); }
+            catch (Exception e) { appendOut("getByte失败:" + e.getMessage()); }
+        });
+        bind.btnGetString.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("getString=" + service.getString(parseLongFlexible(bind.etAddr.getText().toString()))); }
+            catch (Exception e) { appendOut("getString失败:" + e.getMessage()); }
+        });
+
+        // 模块/指针
+        bind.btnGetModuleBase.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                String mod = bind.etModuleName.getText().toString();
+                int head = parseIntFlexible(bind.etHeadType.getText().toString());
+                long base = service.getModuleBaseAddr(mod, head);
+                appendOut("getModuleBaseAddr " + mod + " -> " + String.format("0x%X", base));
+            } catch (Exception e) {
+                appendOut("getModuleBaseAddr失败:" + e.getMessage());
+            }
+        });
+        bind.btnJump.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                long addr = parseLongFlexible(bind.etJumpAddr.getText().toString());
+                int count = parseIntFlexible(bind.etJumpCount.getText().toString());
+                long out = service.jump(addr, count);
+                appendOut("jump -> " + String.format("0x%X", out));
+            } catch (Exception e) {
+                appendOut("jump失败:" + e.getMessage());
+            }
+        });
+        bind.btnJump32.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                long addr = parseLongFlexible(bind.etJumpAddr.getText().toString());
+                long out = service.jump32(addr);
+                appendOut("jump32 -> " + String.format("0x%X", out));
+            } catch (Exception e) {
+                appendOut("jump32失败:" + e.getMessage());
+            }
+        });
+        bind.btnJump64.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                long addr = parseLongFlexible(bind.etJumpAddr.getText().toString());
+                long out = service.jump64(addr);
+                appendOut("jump64 -> " + String.format("0x%X", out));
+            } catch (Exception e) {
+                appendOut("jump64失败:" + e.getMessage());
+            }
+        });
+
+        // 改善
+        bind.btnImproveValue.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            if(typeBean == null){
+                Toast.makeText(this, "请先选择数据类型", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                long[] res = service.ImproveValue(bind.etImproveValue.getText().toString(), typeBean.value);
+                appendOut("ImproveValue 返回=" + res.length);
+            } catch (Exception e) {
+                appendOut("ImproveValue失败:" + e.getMessage());
+            }
+        });
+        bind.btnImproveOffset.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            if(typeBean == null){
+                Toast.makeText(this, "请先选择数据类型", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                long off = parseLongFlexible(bind.etImproveOffset.getText().toString());
+                long[] res = service.ImproveOffset(bind.etImproveOffsetValue.getText().toString(), typeBean.value, off);
+                appendOut("ImproveOffset 返回=" + res.length);
+            } catch (Exception e) {
+                appendOut("ImproveOffset失败:" + e.getMessage());
+            }
+        });
+        bind.btnImproveOffsetRange.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            if(typeBean == null){
+                Toast.makeText(this, "请先选择数据类型", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                long off = parseLongFlexible(bind.etImproveOffsetRangeOffset.getText().toString());
+                long[] res = service.ImproveOffsetRange(bind.etImproveOffsetRangeValue.getText().toString(), typeBean.value, off);
+                appendOut("ImproveOffsetRange 返回=" + res.length);
+            } catch (Exception e) {
+                appendOut("ImproveOffsetRange失败:" + e.getMessage());
+            }
+        });
+        bind.btnImproveOffsetUnited.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            if(typeBean == null){
+                Toast.makeText(this, "请先选择数据类型", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                long off = parseLongFlexible(bind.etImproveOffsetUnitedOffset.getText().toString());
+                long[] res = service.ImproveOffsetUnited(bind.etImproveOffsetUnitedValue.getText().toString(), typeBean.value, off);
+                appendOut("ImproveOffsetUnited 返回=" + res.length);
+            } catch (Exception e) {
+                appendOut("ImproveOffsetUnited失败:" + e.getMessage());
+            }
+        });
+
+        // 冻结
+        bind.btnSetFreezeDelay.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                service.setFreezeDelayMs(parseIntFlexible(bind.etFreezeDelay.getText().toString()));
+                appendOut("setFreezeDelayMs ok");
+            } catch (Exception e) {
+                appendOut("setFreezeDelayMs失败:" + e.getMessage());
+            }
+        });
+        bind.btnGetFreezeNum.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("freezeNum=" + service.getFreezeNum()); }
+            catch (Exception e) { appendOut("getFreezeNum失败:" + e.getMessage()); }
+        });
+        bind.btnAddFreezeItem.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            if(typeBean == null){
+                Toast.makeText(this, "请先选择数据类型", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                int r = service.addFreezeItem(
+                        bind.etFreezeValue.getText().toString(),
+                        parseLongFlexible(bind.etFreezeAddr.getText().toString()),
+                        typeBean.value
+                );
+                appendOut("addFreezeItem 返回=" + r);
+            } catch (Exception e) {
+                appendOut("addFreezeItem失败:" + e.getMessage());
+            }
+        });
+        bind.btnRemoveFreezeItem.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                int r = service.removeFreezeItem(parseLongFlexible(bind.etRemoveFreezeAddr.getText().toString()));
+                appendOut("removeFreezeItem 返回=" + r);
+            } catch (Exception e) {
+                appendOut("removeFreezeItem失败:" + e.getMessage());
+            }
+        });
+        bind.btnRemoveAllFreeze.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("removeAllFreezeItem 返回=" + service.removeAllFreezeItem()); }
+            catch (Exception e) { appendOut("removeAllFreezeItem失败:" + e.getMessage()); }
+        });
+        bind.btnStartFreeze.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("startAllFreeze 返回=" + service.startAllFreeze()); }
+            catch (Exception e) { appendOut("startAllFreeze失败:" + e.getMessage()); }
+        });
+        bind.btnStopFreeze.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("stopAllFreeze 返回=" + service.stopAllFreeze()); }
+            catch (Exception e) { appendOut("stopAllFreeze失败:" + e.getMessage()); }
+        });
+
+        // 工具
+        bind.btnGetMapLine.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                long addr = parseLongFlexible(bind.etAddr.getText().toString());
+                appendOut("mapLine=" + service.getMemoryAddrMapLine(addr));
+            } catch (Exception e) {
+                appendOut("getMemoryAddrMapLine失败:" + e.getMessage());
+            }
+        });
+        bind.btnGetMapAreaName.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try {
+                long addr = parseLongFlexible(bind.etAddr.getText().toString());
+                String line = service.getMemoryAddrMapLine(addr);
+                appendOut("areaName=" + service.getMapLineMemoryAreaName(line));
+            } catch (Exception e) {
+                appendOut("getMapLineMemoryAreaName失败:" + e.getMessage());
+            }
+        });
+        bind.btnGetMemIdName.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("memIdName=" + service.getMemoryAreaIdName(parseIntFlexible(bind.etMemId.getText().toString()))); }
+            catch (Exception e) { appendOut("getMemoryAreaIdName失败:" + e.getMessage()); }
+        });
+        bind.btnGetTypeName.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { appendOut("typeName=" + service.getDataTypeName(parseIntFlexible(bind.etTypeId.getText().toString()))); }
+            catch (Exception e) { appendOut("getDataTypeName失败:" + e.getMessage()); }
+        });
+        bind.btnSecureWritesOn.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { service.setIsSecureWrites(true); appendOut("setIsSecureWrites=true"); }
+            catch (Exception e) { appendOut("setIsSecureWrites失败:" + e.getMessage()); }
+        });
+        bind.btnSecureWritesOff.setOnClickListener(v -> {
+            if(!requireConnected()) return;
+            try { service.setIsSecureWrites(false); appendOut("setIsSecureWrites=false"); }
+            catch (Exception e) { appendOut("setIsSecureWrites失败:" + e.getMessage()); }
         });
     }
     @Override
