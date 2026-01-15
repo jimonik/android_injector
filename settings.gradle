@@ -19,6 +19,9 @@ dependencyResolutionManagement {
         maven {
             url "https://jitpack.io"
         }
+        maven {
+            url "https://repo.eclipse.org/content/repositories/releases/"
+        }
     }
 }
 rootProject.name = "android_injector"

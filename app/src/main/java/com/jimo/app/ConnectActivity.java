@@ -2,6 +2,7 @@ package com.jimo.app;
 
 import static android.os.Process.myPid;
 
+import android.annotation.SuppressLint;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -102,10 +103,7 @@ public class ConnectActivity extends AppCompatActivity {
         return service;
     }
     
-    // 简化的判空检查（兼容旧代码）
-    private boolean requireConnected() {
-        return getService() != null;
-    }
+
     
     // 辅助方法：简化 AIDL 调用（自动判空 + 异常处理）
     private void withService(ServiceAction action) {
@@ -176,6 +174,7 @@ public class ConnectActivity extends AppCompatActivity {
 
     private @NonNull ActivityConnectBinding bind;
 
+    @SuppressLint("SetTextI18n")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -223,7 +222,9 @@ public class ConnectActivity extends AppCompatActivity {
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 withService(service -> {
                         MemTypeBean bean = memAreaAdapter.getItem(position);
+                        android.util.Log.i("ConnectActivity", "【设置内存区域】setMemoryArea(areaId=" + bean.value + ", name=" + bean.name + ")");
                         service.setMemoryArea(bean.value);
+                        android.util.Log.i("ConnectActivity", "【设置内存区域】设置成功");
                     Toast.makeText(ConnectActivity.this, "已设置" + bean.name, Toast.LENGTH_SHORT).show();
                 });
             }
@@ -273,8 +274,13 @@ public class ConnectActivity extends AppCompatActivity {
                     return;
                 }
             withService(service -> {
+                    String value = bind.searchText.getText().toString();
+                    int type = typeBean.value;
+                    android.util.Log.i("ConnectActivity", "【搜索】clearResultList");
                     service.clearResultList();
-                    long[] res = service.MemorySearch(bind.searchText.getText().toString(), typeBean.value);
+                    android.util.Log.i("ConnectActivity", "【搜索】MemorySearch(value=" + value + ", type=" + type + ")");
+                    long[] res = service.MemorySearch(value, type);
+                    android.util.Log.i("ConnectActivity", "【搜索】返回 " + res.length + " 个结果");
                 // 结果可能很多，直接 Arrays.toString 会卡 UI / 甚至导致 Binder 事务过大
                 int showN = Math.min(res.length, 20);
                 String preview = Arrays.toString(Arrays.copyOf(res, showN));
@@ -292,11 +298,18 @@ public class ConnectActivity extends AppCompatActivity {
             }
             withService(service -> {
                 int count = service.getResultCount();
+                android.util.Log.i("ConnectActivity", "【写入】getResultCount=" + count);
                 if(count <= 0){
                     Toast.makeText(ConnectActivity.this,"请先搜索到结果后再写入",Toast.LENGTH_SHORT).show();
                     return;
                 }
-                int r = service.MemoryOffsetWrite(bind.editText.getText().toString(), typeBean.value, 0, false);
+                String value = bind.editText.getText().toString();
+                int type = typeBean.value;
+                int offset = 0;
+                boolean isFree = false;
+                android.util.Log.i("ConnectActivity", "【写入】MemoryOffsetWrite(value=" + value + ", type=" + type + ", offset=" + offset + ", isFree=" + isFree + ")");
+                int r = service.MemoryOffsetWrite(value, type, offset, isFree);
+                android.util.Log.i("ConnectActivity", "【写入】返回=" + r);
                 Toast.makeText(
                         ConnectActivity.this,
                         "写入完成，结果数=" + count + "，返回码=" + r,

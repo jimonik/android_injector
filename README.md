@@ -10,6 +10,7 @@
 - [项目架构](#项目架构)
 - [注入原理](#注入原理)
 - [使用方法](#使用方法)
+  - [使用 Lua 脚本（推荐）](#7-使用-lua-脚本推荐)
 - [技术细节](#技术细节)
 - [注意事项](#注意事项)
 - [常见问题](#常见问题)
@@ -28,6 +29,7 @@
 4. **内存冻结**：持续锁定某个地址的值（防止被游戏/应用改回）
 5. **模块查询**：获取目标进程的模块基址、指针跳转等
 6. **跨进程通信**：通过 AIDL 从控制端向注入的目标应用发送指令
+7. **Lua 脚本引擎**：使用 Lua 脚本自动化内存操作，支持代码补全、语法校验、实时日志
 
 ### 适用场景
 
@@ -270,11 +272,51 @@ interface ICommandService {
    - 结果精炼：`ImproveValue()` / `ImproveOffset()`
    - 内存区域查询：`getMemoryAddrMapLine(addr)`
 
+6. **Lua 脚本引擎**（`ScriptActivity` + `LuaEditorActivity`）
+   
+   **核心组件**：
+   - `ScriptActivity`：脚本列表页面，管理 `ICommandService` 连接
+   - `LuaEditorActivity`：独立的脚本编辑器界面
+   - `ScriptManager`：脚本文件管理和执行
+   - `LuaBridge`：将 AIDL 接口桥接到 Lua 环境
+   - `SimpleLuaEditor`：基于 Sora Editor 的代码编辑器（支持行号、撤销/重做）
+   - `SimpleLuaLanguage`：Lua 语言支持（代码补全）
+
+   **功能特性**：
+   ```java
+   // 1. Lua 执行环境（使用 LuaJ）
+   Globals globals = JsePlatform.standardGlobals();
+   LuaBridge bridge = new LuaBridge(service, activity, outputCallback);
+   bridge.register(globals);  // 注册自定义函数
+   
+   // 2. 自动连接管理
+   connect("com.example.game", 5)  // 自动复用已有连接
+   
+   // 3. 语法校验
+   private String checkLuaSyntax(String code) {
+       Globals.load(code);  // 编译检查
+   }
+   
+   // 4. 文件防覆盖
+   if (scriptFile.exists() && !scriptFile.equals(currentScriptFile)) {
+       // 询问是否覆盖
+   }
+   ```
+
+   **UI 特性**：
+   - 输出窗口可折叠（运行时自动显示）
+   - 右下角悬浮按钮（快速切换输出窗口）
+   - 文件名修改自动保存（防止冲突）
+   - 关闭前自动语法校验
+   - 脚本列表自动刷新（按修改时间倒序）
+
 **UI 优化**：
 - 使用 `ViewBinding` 绑定布局
 - 使用 `ScrollView` 支持滚动（所有功能可见）
 - 使用 `outputLog` TextView 显示操作结果
 - 支持十六进制输入（`0x` 前缀自动识别）
+- 使用 `LiveData` 实现响应式状态管理
+- 使用 `EdgeToEdge` 适配全面屏（状态栏、导航栏）
 
 ---
 
@@ -486,6 +528,229 @@ adb install output.apk
   点击 "跳转" → 返回最终地址
   ```
 
+### 7. 使用 Lua 脚本（推荐）
+
+#### 7.1 脚本编辑器功能
+
+**界面布局**：
+- **顶部**：脚本名称输入框
+- **第二行**：撤销、重做、保存、运行、关闭按钮（可水平滚动）
+- **中间**：Lua 代码编辑器（支持行号、语法高亮、撤销/重做）
+- **底部**：输出日志窗口（可最小化，运行时自动显示）
+- **右下角**：悬浮按钮（显示/隐藏输出窗口）
+
+**特色功能**：
+- ✅ **自动语法校验**：关闭时检查语法错误，提示是否保存
+- ✅ **自动保存**：修改文件名后自动保存
+- ✅ **防止覆盖**：新建同名脚本时询问是否覆盖
+- ✅ **代码补全**：支持 Lua 关键字、内置函数、自定义函数补全
+- ✅ **实时日志**：脚本执行时输出日志到底部窗口
+
+#### 7.2 创建脚本
+
+1. 打开控制端 APP → 点击 "脚本"
+2. 点击 "新建脚本"
+3. 输入脚本名称（如 `test.lua`）
+4. 编辑器自动打开，显示默认模板：
+
+```lua
+-- 连接目标应用（自动复用已有连接）
+local conn = connect("com.example.game", 5)
+if not conn.success then
+    print("✗ 连接失败: " .. (conn.error or "未知错误"))
+    error("连接失败")
+end
+print("✓ AIDL PID: " .. conn.aidlPid .. ", 主进程 PID: " .. conn.mainPid)
+
+-- 设置内存区域为 Java 堆
+setMemoryArea(AREA.JAVA_HEAP)
+
+-- 搜索 DWORD 值 4321
+local results = search("4321", TYPE.DWORD)
+print("找到 " .. #results .. " 个结果")
+
+-- 修改所有搜索结果为 1234
+if #results > 0 then
+    write("1234", TYPE.DWORD, 0)
+    print("✓ 修改完成！")
+else
+    print("✗ 没有找到结果")
+end
+```
+
+#### 7.3 Lua API 说明
+
+##### 连接函数
+
+```lua
+-- 连接目标应用（自动复用已有连接）
+local conn = connect(packageName, timeout)
+-- 参数：
+--   packageName: 目标应用包名（字符串）
+--   timeout: 超时时间（秒，数字）
+-- 返回值：表（table）
+--   conn.success: 是否成功（布尔）
+--   conn.aidlPid: AIDL 进程 PID（数字）
+--   conn.mainPid: 主进程 PID（数字）
+--   conn.package: 包名（字符串）
+--   conn.error: 错误信息（字符串，失败时）
+
+-- 示例
+local conn = connect("com.example.game", 5)
+if not conn.success then
+    error("连接失败: " .. conn.error)
+end
+```
+
+##### 内存操作函数
+
+```lua
+-- 设置内存区域
+setMemoryArea(areaId)
+-- areaId: AREA.ALL, AREA.JAVA_HEAP, AREA.C_HEAP 等
+
+-- 搜索内存
+local results = search(value, type)
+-- 参数：
+--   value: 搜索值（字符串，如 "100"）
+--   type: 数据类型（TYPE.DWORD, TYPE.FLOAT 等）
+-- 返回值：地址数组（表）
+
+-- 写入内存
+local count = write(value, type, offset)
+-- 参数：
+--   value: 新值（字符串）
+--   type: 数据类型
+--   offset: 偏移量（通常为 0）
+-- 返回值：成功写入的地址数量（数字）
+
+-- 冻结值
+freeze(address, value, type)
+-- 参数：
+--   address: 内存地址（数字或字符串）
+--   value: 冻结的值（字符串）
+--   type: 数据类型
+```
+
+##### 数据类型常量
+
+```lua
+TYPE.BYTE      -- 1 字节（int8）
+TYPE.WORD      -- 2 字节（int16）
+TYPE.DWORD     -- 4 字节（int32）
+TYPE.QWORD     -- 8 字节（int64）
+TYPE.FLOAT     -- 4 字节浮点数
+TYPE.DOUBLE    -- 8 字节浮点数
+```
+
+##### 内存区域常量
+
+```lua
+AREA.ALL          -- 全部内存
+AREA.JAVA_HEAP    -- Java 堆（推荐用于 Java/Kotlin 变量）
+AREA.C_HEAP       -- C++ 堆
+AREA.C_ALLOC      -- C 分配内存
+AREA.ANONYMOUS    -- 匿名内存
+AREA.STACK        -- 栈内存
+AREA.CODE_APP     -- 应用代码段
+```
+
+##### 辅助函数
+
+```lua
+-- 延迟执行
+sleep(seconds)  -- 参数：秒数（数字）
+
+-- 打印输出
+print(message)  -- 参数：消息（字符串或其他类型）
+
+-- 获取模块基址
+local base = getModuleBase(moduleName)
+-- 参数：模块名（字符串，如 "libil2cpp.so"）
+-- 返回值：基址（数字）
+```
+
+#### 7.4 脚本示例
+
+**示例 1：自动刷金币**
+```lua
+local conn = connect("com.example.game", 5)
+if not conn.success then error("连接失败") end
+
+setMemoryArea(AREA.JAVA_HEAP)
+
+-- 搜索当前金币值
+print("请输入当前金币数量：")
+local current = "100"  -- 假设当前是 100
+local results = search(current, TYPE.DWORD)
+print("找到 " .. #results .. " 个地址")
+
+-- 修改为 999999
+if #results > 0 then
+    write("999999", TYPE.DWORD, 0)
+    print("✓ 金币已修改为 999999")
+end
+```
+
+**示例 2：精炼搜索**
+```lua
+local conn = connect("com.example.game", 5)
+if not conn.success then error("连接失败") end
+
+setMemoryArea(AREA.JAVA_HEAP)
+
+-- 第一次搜索
+local results = search("100", TYPE.DWORD)
+print("第一次搜索: " .. #results .. " 个结果")
+
+-- 等待值变化，然后精炼
+sleep(5)
+results = search("80", TYPE.DWORD)  -- 假设变成了 80
+print("精炼后: " .. #results .. " 个结果")
+
+-- 修改
+if #results < 10 then
+    write("999", TYPE.DWORD, 0)
+    print("✓ 修改成功")
+end
+```
+
+**示例 3：冻结血量**
+```lua
+local conn = connect("com.example.game", 5)
+if not conn.success then error("连接失败") end
+
+setMemoryArea(AREA.JAVA_HEAP)
+
+-- 搜索当前血量
+local results = search("100", TYPE.FLOAT)
+print("找到 " .. #results .. " 个血量地址")
+
+-- 冻结第一个地址为 999.0
+if #results > 0 then
+    freeze(results[1], "999.0", TYPE.FLOAT)
+    print("✓ 血量已冻结为 999")
+end
+```
+
+#### 7.5 脚本管理
+
+**脚本列表**：
+- 显示所有已保存的脚本（按修改时间倒序）
+- 支持操作：加载编辑、运行、删除
+- 自动刷新：从编辑器返回时自动刷新列表
+
+**文件存储**：
+- 路径：`/data/data/com.jimo.app/files/scripts/`
+- 格式：`.lua` 文本文件
+- 编码：UTF-8
+
+**注意事项**：
+- 脚本运行需要先在"脚本"页面打开（建立服务连接）
+- `connect()` 函数会自动管理连接，多次调用不会重复连接
+- 关闭编辑器时会自动语法校验，建议修复错误后再关闭
+- 修改文件名时会自动保存，但如果文件名冲突则不会覆盖
+
 ---
 
 ## 🔬 技术细节
@@ -577,6 +842,172 @@ class MainActivity : AppCompatActivity() {
     android:name="com.bytecat.algui.service.HostService"
     android:exported="false" />
 ```
+
+### Lua 脚本引擎技术细节
+
+#### 架构设计
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ LuaEditorActivity（独立编辑器界面）                           │
+│  ├─ SimpleLuaEditor（代码编辑器，基于 Sora Editor）          │
+│  │   ├─ SimpleLuaLanguage（代码补全支持）                    │
+│  │   ├─ 撤销/重做（基于 Sora Editor 内置功能）               │
+│  │   └─ 行号显示、语法高亮                                    │
+│  ├─ 语法校验（基于 LuaJ Globals.load()）                     │
+│  ├─ 文件防覆盖（同名检测 + 弹窗确认）                         │
+│  └─ 输出窗口（可折叠，运行时自动显示）                        │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│ ScriptManager（脚本管理器）                                   │
+│  ├─ readFile() / writeFile()                                │
+│  └─ runScript()                                              │
+│       └─ 创建 Lua 环境 → 注册 LuaBridge → 执行脚本           │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│ LuaBridge（Java ↔ Lua 桥接层）                               │
+│  ├─ connect(package, timeout) → 返回连接信息表               │
+│  ├─ setMemoryArea(areaId)                                    │
+│  ├─ search(value, type) → 返回地址数组                       │
+│  ├─ write(value, type, offset) → 返回成功数量                │
+│  ├─ freeze(addr, value, type)                                │
+│  ├─ getModuleBase(moduleName) → 返回基址                     │
+│  ├─ sleep(seconds)                                            │
+│  ├─ print(message) → 输出到回调                              │
+│  └─ TYPE / AREA 常量表                                       │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│ ScriptActivity（服务连接管理）                                │
+│  ├─ connectToServiceSync() → 同步等待连接（CountDownLatch）  │
+│  ├─ ScriptActivityHolder（弱引用持有，供编辑器访问）         │
+│  └─ ICommandService 实例（由 LuaBridge 调用）                │
+└─────────────────────────────────────────────────────────────┘
+```
+
+#### 关键技术实现
+
+**1. Lua 执行环境**
+```java
+// 使用 LuaJ 标准库
+Globals globals = JsePlatform.standardGlobals();
+
+// 注册自定义函数
+globals.set("connect", new TwoArgFunction() {
+    @Override
+    public LuaValue call(LuaValue pkg, LuaValue timeout) {
+        // 实现连接逻辑，返回 LuaTable
+        LuaTable result = new LuaTable();
+        result.set("success", LuaValue.TRUE);
+        result.set("aidlPid", LuaValue.valueOf(pid));
+        return result;
+    }
+});
+
+// 执行脚本
+LuaValue chunk = globals.load(code);
+chunk.call();
+```
+
+**2. 连接复用机制**
+```java
+// LuaBridge.connect() 自动管理连接
+if (service != null) {
+    // 已有连接，直接返回
+    return existingConnection;
+} else {
+    // 首次连接，使用 CountDownLatch 等待
+    activity.connectToServiceSync(packageName, timeout);
+}
+```
+
+**3. 代码补全实现**
+```java
+// SimpleLuaLanguage.requireAutoComplete()
+String prefix = CompletionHelper.computePrefix(content, position, this::isIdentifierPart);
+List<CompletionItem> items = new ArrayList<>();
+
+// 匹配关键字
+for (String keyword : KEYWORDS) {
+    if (keyword.startsWith(prefix)) {
+        items.add(new CompletionItem(keyword, keyword));
+    }
+}
+
+// 匹配自定义函数
+for (String func : CUSTOM_FUNCTIONS) {
+    if (func.startsWith(prefix)) {
+        items.add(new CompletionItem(func, func + "("));
+    }
+}
+
+publisher.addItems(items);
+```
+
+**4. 语法校验机制**
+```java
+// 关闭前校验语法
+private String checkLuaSyntax(String code) {
+    try {
+        Globals globals = JsePlatform.standardGlobals();
+        globals.load(code);  // 只加载不执行，检查语法
+        return null;  // 无错误
+    } catch (LuaError e) {
+        return e.getMessage();  // 返回错误信息
+    }
+}
+```
+
+**5. 文件防覆盖逻辑**
+```java
+// 保存时检查文件是否存在
+if (scriptFile.exists() && !scriptFile.equals(currentScriptFile)) {
+    // 文件已存在且不是当前文件，询问是否覆盖
+    new AlertDialog.Builder(this)
+        .setTitle("文件已存在")
+        .setMessage("是否覆盖？")
+        .setPositiveButton("覆盖", (dialog, which) -> performSave())
+        .setNegativeButton("取消", null)
+        .show();
+}
+```
+
+**6. 自动保存机制**
+```java
+// 文件名修改时延迟保存（防止频繁 IO）
+binding.etScriptName.addTextChangedListener(new TextWatcher() {
+    @Override
+    public void afterTextChanged(Editable s) {
+        binding.etScriptName.removeCallbacks(autoSaveRunnable);
+        binding.etScriptName.postDelayed(autoSaveRunnable, 500);
+    }
+});
+```
+
+#### 依赖库说明
+
+| 库 | 版本 | 用途 |
+|---|------|------|
+| `org.luaj:luaj-jse` | 3.0.1 | Lua 解释器（JVM 实现） |
+| `io.github.Rosemoe.sora-editor:editor` | 0.23.4 | 代码编辑器 UI |
+| `androidx.lifecycle:lifecycle-livedata` | - | 响应式状态管理 |
+
+**LuaJ 特性**：
+- 纯 Java 实现，无需 Native 库
+- 支持 Lua 5.2 标准语法
+- 可与 Java 对象互操作
+- 轻量级（约 500KB）
+
+**Sora Editor 特性**：
+- 支持行号、语法高亮、代码折叠
+- 内置撤销/重做栈
+- 支持手势缩放、平滑滚动
+- 可扩展语言支持（通过 `Language` 接口）
 
 ### APK 签名
 

@@ -1330,7 +1330,7 @@ vector < unsigned long > MemorySearch(const char* value, int type)
 			}
 fallback_done:
 			LOGI("fallback done: scannedBytes=%ld, results=%d", (long)scanned, (int)outcomeList.size());
-		}
+        }
         else{
           LOGI("没有打开内存映射文件");
         }

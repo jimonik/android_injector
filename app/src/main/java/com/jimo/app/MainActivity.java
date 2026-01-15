@@ -35,6 +35,7 @@ public class MainActivity extends AppCompatActivity {
         requestPermissions(new String[]{REQUEST_INSTALL_PACKAGES},0);
         bind.connect.setOnClickListener(v -> startActivity(new Intent(MainActivity.this,ConnectActivity.class)));
         bind.inject.setOnClickListener(v -> startActivity(new Intent(MainActivity.this,InjectActivity.class)));
+        bind.script.setOnClickListener(v -> startActivity(new Intent(MainActivity.this,ScriptActivity.class)));
     }
 }
 

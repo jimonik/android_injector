@@ -20,6 +20,12 @@
             android:name=".AppListActivity"
             android:exported="false" />
         <activity
+            android:name=".ScriptActivity"
+            android:exported="false" />
+        <activity
+            android:name=".LuaEditorActivity"
+            android:exported="false" />
+        <activity
             android:name=".MainActivity"
             android:exported="true">
             <intent-filter>

@@ -46,6 +46,10 @@ dependencies {
     implementation(project(":api"))
     implementation(libs.baksmali)
     implementation(libs.smali)
+    // Lua 引擎
+    implementation("org.luaj:luaj-jse:3.0.1")
+    // Sora Editor - 专业代码编辑器
+    implementation("io.github.Rosemoe.sora-editor:editor:0.23.4")
 //    implementation("net.dongliu:apk-parser:+")
 
 }
