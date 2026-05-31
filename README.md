@@ -434,22 +434,25 @@ private void startFreezeThread() {
 git clone <项目地址>
 cd android_injector
 
-# 编译并生成注入载荷
-bash injector.sh
+# 编译控制端（会自动编译对应 buildType 的 injector 并解压 dex/so 到 assets）
+./gradlew :app:assembleDebug
+# 或
+./gradlew :app:assembleRelease
 ```
 
-**脚本执行流程**：
-1. 编译 `injector` 模块 → 生成 `injector.apk`
+**构建流程**：
+1. 编译对应 buildType 的 `injector` 模块 → 生成 `injector.apk`
 2. 解压 `injector.apk`：
    - 提取 `classes.dex` → 重命名为 `injector.dex`
    - 提取 `lib/**/*.so`
-3. 复制到 `app/src/main/assets/`
+3. 写入 `app/build/generated/injectorAssets/{debug|release}/` 并合并进 APK assets
 4. 编译 `app` 模块 → 生成控制端 APK
 
 **输出文件**：
-- `app/build/outputs/apk/debug/app.apk`：控制端 APP
-- `app/src/main/assets/injector.dex`：注入载荷（DEX）
-- `app/src/main/assets/lib/{abi}/*.so`：注入载荷（Native）
+- `app/build/outputs/apk/debug/app.apk`：控制端 APP（debug）
+- `app/build/outputs/apk/release/app.apk`：控制端 APP（release）
+- `app/build/generated/injectorAssets/{debug|release}/injector.dex`：注入载荷（DEX）
+- `app/build/generated/injectorAssets/{debug|release}/lib/{abi}/*.so`：注入载荷（Native）
 
 ### 2. 安装控制端
 

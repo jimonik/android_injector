@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.Sync
+
 plugins {
     alias(libs.plugins.android.application)
 }
@@ -31,6 +33,54 @@ android {
     buildFeatures{
         viewBinding = true
         aidl =true
+    }
+    sourceSets {
+        getByName("debug") {
+            assets.srcDir(layout.buildDirectory.dir("generated/injectorAssets/debug"))
+        }
+        getByName("release") {
+            assets.srcDir(layout.buildDirectory.dir("generated/injectorAssets/release"))
+        }
+    }
+}
+
+android.applicationVariants.configureEach {
+    val buildType = buildType.name
+    val variantName = name.replaceFirstChar { it.uppercase() }
+    val assetsDir = layout.buildDirectory.dir("generated/injectorAssets/$buildType")
+
+    val syncInjectorAssets = tasks.register<Sync>("syncInjectorAssets$variantName") {
+        group = "build"
+        description = "Extract injector $buildType payload into app assets"
+        dependsOn(":injector:assemble$variantName")
+
+        val injectorApk = project(":injector").layout.buildDirectory
+            .file("outputs/apk/$buildType/injector.apk")
+
+        inputs.file(injectorApk)
+        outputs.dir(assetsDir)
+
+        from(injectorApk.map { zipTree(it.asFile) }) {
+            include("classes.dex")
+            rename { "injector.dex" }
+        }
+        from(injectorApk.map { zipTree(it.asFile) }) {
+            include("lib/**")
+        }
+        into(assetsDir)
+    }
+
+    mergeAssetsProvider.configure {
+        dependsOn(syncInjectorAssets)
+    }
+
+    listOf(
+        "generate${variantName}LintVitalReportModel",
+        "lintVitalAnalyze${variantName}",
+    ).forEach { taskName ->
+        tasks.matching { it.name == taskName }.configureEach {
+            dependsOn(syncInjectorAssets)
+        }
     }
 }
 
