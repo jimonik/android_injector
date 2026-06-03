@@ -21,7 +21,7 @@ android {
         create("platform") {
             storeFile = file("platform.jks")
             storePassword = "android"
-            keyAlias = "platform"
+            keyAlias = "android"
             keyPassword = "android"
         }
     }
