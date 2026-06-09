@@ -5,7 +5,7 @@ import android.util.Log;
 
 import androidx.annotation.Nullable;
 
-import com.bytecat.algui.ICommandService;
+import com.jimo.inject.ICommandService;
 import com.jimo.api.ConnectLog;
 import com.jimo.app.settings.AppPrefs;
 

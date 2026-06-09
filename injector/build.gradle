@@ -2,10 +2,10 @@ plugins {
     alias(libs.plugins.android.application)
 }
 android {
-    namespace  "com.bytecat.algui"
+    namespace  "com.jimo.inject"
     compileSdk  36
     defaultConfig {
-        applicationId  "com.bytecat.algui"
+        applicationId  "com.jimo.inject"
         minSdk  24
         targetSdk  36
         versionCode  1
@@ -42,12 +42,12 @@ android {
             version  "3.22.1"
         }
     }
-    applicationVariants.all { variant ->
-        variant.outputs.all { output ->
-            if (variant.buildType.name == "release"||variant.buildType.name == "debug") {
-                def newName = "injector.apk"
-                outputFileName = newName
-            }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("injector.apk")
         }
     }
 }

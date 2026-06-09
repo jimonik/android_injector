@@ -1,4 +1,4 @@
-package com.bytecat.algui.service;
+package com.jimo.inject.service;
 
 import static android.os.Process.myPid;
 
@@ -12,8 +12,8 @@ import android.os.IBinder;
 import android.os.RemoteException;
 import android.util.Log;
 
-import com.bytecat.algui.AlguiHacker.AlguiNativeMemTool;
-import com.bytecat.algui.ICommandService;
+import com.jimo.inject.AlguiHacker.AlguiNativeMemTool;
+import com.jimo.inject.ICommandService;
 import com.jimo.api.ApiConstant;
 import com.jimo.api.ConnectLog;
 

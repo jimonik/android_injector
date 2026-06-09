@@ -3,7 +3,7 @@ package com.jimo.app.script;
 import android.os.RemoteException;
 import android.util.Log;
 
-import com.bytecat.algui.ICommandService;
+import com.jimo.inject.ICommandService;
 import com.jimo.api.ConnectLog;
 import com.jimo.api.MemType;
 

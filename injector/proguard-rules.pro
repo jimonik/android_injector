@@ -1,4 +1,4 @@
--keep class com.bytecat.algui.** { *; }
+-keep class com.jimo.inject.** { *; }
 -keep class com.jimo.api.** { *; }
 -dontwarn androidx.**
 -dontwarn kotlin.**

@@ -242,7 +242,7 @@ interface ICommandService {
    
    // 添加 AIDL 服务（独立进程）
    <service
-       android:name="com.bytecat.algui.service.CommandService"
+       android:name="com.jimo.inject.service.CommandService"
        android:process=":aidl"
        android:exported="true">
        <intent-filter>
@@ -252,7 +252,7 @@ interface ICommandService {
    
    // 添加主进程服务
    <service
-       android:name="com.bytecat.algui.service.HostService"
+       android:name="com.jimo.inject.service.HostService"
        android:enabled="true"
        android:exported="false" />
    ```
@@ -895,7 +895,7 @@ class MainActivity : AppCompatActivity() {
 ```xml
 <!-- AIDL 服务：独立进程 + 导出 + Intent Filter -->
 <service
-    android:name="com.bytecat.algui.service.CommandService"
+    android:name="com.jimo.inject.service.CommandService"
     android:process=":aidl"
     android:exported="true">
     <intent-filter>
@@ -905,7 +905,7 @@ class MainActivity : AppCompatActivity() {
 
 <!-- 主进程服务：不导出（仅内部访问） -->
 <service
-    android:name="com.bytecat.algui.service.HostService"
+    android:name="com.jimo.inject.service.HostService"
     android:exported="false" />
 ```
 
@@ -1155,7 +1155,7 @@ adb install -t output.apk
 adb logcat -s FloatingConnect
 
 adb shell ps -A | grep <包名>
-adb shell dumpsys activity services | grep bytecat.algui
+adb shell dumpsys activity services | grep jimo.inject
 ```
 
 成功时应出现 `HostService 绑定成功` 与 `连接成功: <包名> mainPid=...`。

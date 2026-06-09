@@ -265,7 +265,7 @@ public class Util {
                                         0,
                                         0,              // 寄存器 p0 提供 this，未使用的寄存器填 0
                                         new ImmutableMethodReference(
-                                                "Lcom/bytecat/algui/MemApp;", // 类名（Dalvik 格式）
+                                                "Lcom/jimo/inject/MemApp;", // 类名（Dalvik 格式）
                                                 "init",                       // 方法名
                                                 List.of("Landroid/app/Activity;"), // 参数类型：Activity
                                                 "V"                           // 返回值：void
@@ -328,7 +328,7 @@ public class Util {
                                             1,                           // 1 个参数（this）
                                             getThisRegisterIndex(method), 0, 0, 0, 0,              // 寄存器 p0 提供 this，未使用的寄存器填 0
                                             new ImmutableMethodReference(
-                                                    "Lcom/bytecat/algui/MemApp;", // 类名（Dalvik 格式）
+                                                    "Lcom/jimo/inject/MemApp;", // 类名（Dalvik 格式）
                                                     "init",                       // 方法名
                                                     List.of("Landroid/app/Activity;"), // 参数类型：Activity
                                                     "V"                           // 返回值：void

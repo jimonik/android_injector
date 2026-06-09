@@ -1,4 +1,4 @@
-package com.bytecat.algui;
+package com.jimo.inject;
 
 interface ICommandService {
     int getPid();

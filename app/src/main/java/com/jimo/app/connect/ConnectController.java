@@ -23,7 +23,7 @@ import androidx.lifecycle.LifecycleOwner;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Observer;
 
-import com.bytecat.algui.ICommandService;
+import com.jimo.inject.ICommandService;
 import com.jimo.api.ApiConstant;
 import com.jimo.api.ConnectLog;
 import com.jimo.api.MemType;

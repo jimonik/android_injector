@@ -70,7 +70,7 @@ public final class InjectEngine {
             }
 
             Map<String, byte[]> files = new HashMap<>();
-            String dynamicPermission = "com.bytecat.algui.PERMISSION";
+            String dynamicPermission = ApiConstant.IPC_PERMISSION;
             String mManifest = new aXMLDecoder(zipFile.getInputStream(zipFile.getEntry("AndroidManifest.xml")))
                     .decode().trim();
             callback.onLog("[manifest] 解析成功");
@@ -107,8 +107,11 @@ public final class InjectEngine {
             files.putAll(Util.getSo(context, abis));
             callback.onLog("[SO库] 注入架构: " + (abis.isEmpty() ? "全部" : String.join("、", abis)));
 
-            files.put("classes" + (dexs.size() + 1) + ".dex", Util.getAssetsDex(context));
-            callback.onLog("[DEX] 已添加 injector.dex");
+            byte[] injectorDex = Util.getAssetsDex(context);
+            InjectDexHelper.validateInjectorDex(injectorDex);
+            String nextDexEntry = InjectDexHelper.resolveNextDexEntry(dexs);
+            files.put(nextDexEntry, injectorDex);
+            callback.onLog("[DEX] 已添加 " + nextDexEntry);
 
             callback.onLog("[打包] 写入修改…");
             ApkUtils.addOrReplaceFiles(new File(originPath), files);

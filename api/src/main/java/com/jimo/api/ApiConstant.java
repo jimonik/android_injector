@@ -4,8 +4,9 @@ import android.content.ComponentName;
 import android.content.Intent;
 
 public class ApiConstant {
-    public static String CommandServiceName="com.bytecat.algui.service.CommandService";
-    public static String HostServiceName="com.bytecat.algui.service.HostService";
+    public static final String IPC_PERMISSION = "com.jimo.inject.PERMISSION";
+    public static String CommandServiceName = "com.jimo.inject.service.CommandService";
+    public static String HostServiceName = "com.jimo.inject.service.HostService";
 
     public static Intent createServiceIntent(String packageName, String serviceClassName) {
         Intent intent = new Intent();

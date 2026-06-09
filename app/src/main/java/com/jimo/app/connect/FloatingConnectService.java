@@ -36,7 +36,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bytecat.algui.ICommandService;
+import com.jimo.inject.ICommandService;
 import com.jimo.api.ApiConstant;
 import com.jimo.api.ConnectLog;
 import com.jimo.app.MainActivity;

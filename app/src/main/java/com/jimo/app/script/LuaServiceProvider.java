@@ -2,7 +2,7 @@ package com.jimo.app.script;
 
 import androidx.annotation.Nullable;
 
-import com.bytecat.algui.ICommandService;
+import com.jimo.inject.ICommandService;
 
 public interface LuaServiceProvider {
 

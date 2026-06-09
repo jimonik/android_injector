@@ -1,3 +1,4 @@
+import org.gradle.api.file.FileTree
 import org.gradle.api.tasks.Sync
 
 plugins {
@@ -61,23 +62,38 @@ android.applicationVariants.configureEach {
     val buildType = buildType.name
     val variantName = name.replaceFirstChar { it.uppercase() }
     val assetsDir = layout.buildDirectory.dir("generated/injectorAssets/$buildType")
+    val injectorProject = project(":injector")
+    val injectorApkDir = injectorProject.layout.buildDirectory.dir("outputs/apk/$buildType")
 
     val syncInjectorAssets = tasks.register<Sync>("syncInjectorAssets$variantName") {
         group = "build"
         description = "Extract injector $buildType payload into app assets"
         dependsOn(":injector:assemble$variantName")
-
-        val injectorApk = project(":injector").layout.buildDirectory
-            .file("outputs/apk/$buildType/injector.apk")
-
-        inputs.file(injectorApk)
         outputs.dir(assetsDir)
 
-        from(injectorApk.map { zipTree(it.asFile) }) {
+        fun resolveInjectorApkTree(): FileTree {
+            val dir = injectorApkDir.get().asFile
+            if (!dir.exists()) {
+                throw GradleException(
+                    "injector APK 目录不存在: ${dir.absolutePath}\n" +
+                        "请先执行 :injector:assemble$variantName 并确认 native 编译成功。"
+                )
+            }
+            val apk = dir.listFiles()
+                ?.filter { file -> file.isFile && file.extension.equals("apk", ignoreCase = true) }
+                ?.maxByOrNull { file -> file.lastModified() }
+                ?: throw GradleException(
+                    "injector APK 未找到: ${dir.absolutePath}\n" +
+                        "请先执行 :injector:assemble$variantName 并确认编译成功。"
+                )
+            return zipTree(apk)
+        }
+
+        from(provider { resolveInjectorApkTree() }) {
             include("classes.dex")
             rename { "injector.dex" }
         }
-        from(injectorApk.map { zipTree(it.asFile) }) {
+        from(provider { resolveInjectorApkTree() }) {
             include("lib/**")
         }
         into(assetsDir)

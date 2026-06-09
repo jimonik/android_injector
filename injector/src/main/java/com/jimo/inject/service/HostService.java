@@ -1,4 +1,4 @@
-package com.bytecat.algui.service;
+package com.jimo.inject.service;
 
 import static android.os.Process.killProcess;
 import static android.os.Process.myPid;
@@ -11,8 +11,8 @@ import android.os.RemoteException;
 
 import java.util.List;
 
-import com.bytecat.algui.AlguiHacker.AlguiNativeMemTool;
-import com.bytecat.algui.ICommandService;
+import com.jimo.inject.AlguiHacker.AlguiNativeMemTool;
+import com.jimo.inject.ICommandService;
 public class HostService extends Service {
     private final ICommandService.Stub binder = new ICommandService.Stub() {
         @Override

@@ -1,4 +1,4 @@
-package com.bytecat.algui.AlguiHacker;
+package com.jimo.inject.AlguiHacker;
 public class AlguiNativeMemTool {
     static{
         System.loadLibrary("Algui");
