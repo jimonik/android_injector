@@ -52,6 +52,7 @@ import org.dom4j.Element;
 import org.dom4j.Namespace;
 import org.dom4j.QName;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -67,7 +68,17 @@ import java.util.Set;
 import in.sunilpaulmathew.sCommon.FileUtils.sFileUtils;
 
 public class Util {
-    public static String TAG="emmmmmmmmm";
+    public static final String TAG = com.jimo.api.ConnectLog.TAG;
+
+    public static byte[] readAllBytes(InputStream is) throws IOException {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        byte[] data = new byte[8192];
+        int n;
+        while ((n = is.read(data)) != -1) {
+            buffer.write(data, 0, n);
+        }
+        return buffer.toByteArray();
+    }
 
     /**
      * 以正确的 android 命名空间写入/覆盖属性，避免出现
@@ -342,7 +353,6 @@ public class Util {
         return fileRewriter;
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.TIRAMISU)
     public static Map<String, byte[]> getSo(Context context, Set<String> abis) {
         Map<String, byte[]> sos = new HashMap<>();
         List<String> allAbis = Arrays.asList("arm64-v8a", "armeabi-v7a", "x86", "x86_64");
@@ -350,7 +360,7 @@ public class Util {
         for (String abi : targets) {
             if (allAbis.contains(abi)) {
                 try (InputStream is = context.getAssets().open("lib/" + abi + "/libAlgui.so")) {
-                    byte[] bytes = is.readAllBytes();
+                    byte[] bytes = readAllBytes(is);
                     sos.put("lib/" + abi + "/libAlgui.so", bytes);
                 } catch (IOException e) {
                     // 找不到某个架构的 so，跳过
@@ -425,12 +435,9 @@ public class Util {
         }
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.TIRAMISU)
     public static byte[] getAssetsDex(Context context) throws IOException {
-        byte[] bytes;
-        InputStream dexIs = context.getAssets().open("injector.dex");
-        bytes = dexIs.readAllBytes();
-        dexIs.close();
-        return bytes;
+        try (InputStream dexIs = context.getAssets().open("injector.dex")) {
+            return readAllBytes(dexIs);
+        }
     }
 }

@@ -14,6 +14,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.jimo.app.R;
+import com.jimo.app.util.InjectedAppDetector;
 import com.jimo.app.util.OnBack;
 
 import java.util.ArrayList;
@@ -49,10 +50,10 @@ public class AppListAdapter extends RecyclerView.Adapter<AppListAdapter.ViewHold
         holder.appName.setText(pm.getApplicationLabel(app.applicationInfo));
         holder.appPackage.setText(app.packageName);
         holder.appIcon.setImageDrawable(pm.getApplicationIcon(app.applicationInfo));
-        holder.showInjectedText.setVisibility(app.versionName.contains("inject_")?View.VISIBLE:View.GONE);
-        holder.showInjectedView.setVisibility(app.versionName.contains("inject_")?View.VISIBLE:View.GONE);
+        boolean isInject = InjectedAppDetector.isInjected(pm, app.packageName);
+        holder.showInjectedText.setVisibility(isInject ? View.VISIBLE : View.GONE);
+        holder.showInjectedView.setVisibility(isInject ? View.VISIBLE : View.GONE);
         holder.view.setOnClickListener(v -> {
-            boolean isInject=app.versionName.contains("inject_");
             if(selectInjected){
                 if(isInject){
                     l.onBack(app);

@@ -1,4 +1,7 @@
 ﻿#include<jni.h>
+#include <stdio.h>
+#include <string>
+#include <unistd.h>
 #include "memory.h"
 
 
@@ -328,6 +331,40 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     return JNI_VERSION_1_6;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_bytecat_algui_AlguiHacker_AlguiNativeMemTool_isProcessAlive(JNIEnv *env, jclass clazz, jint pid) {
+    if (pid <= 0) {
+        return JNI_FALSE;
+    }
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d", pid);
+    return access(path, F_OK) == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_bytecat_algui_AlguiHacker_AlguiNativeMemTool_readProcessName(JNIEnv *env, jclass clazz, jint pid) {
+    if (pid <= 0) {
+        return nullptr;
+    }
+    char path[80];
+    snprintf(path, sizeof(path), "/proc/%d/cmdline", pid);
+    FILE* file = fopen(path, "rb");
+    if (file == nullptr) {
+        return nullptr;
+    }
+    char buffer[256];
+    size_t length = fread(buffer, 1, sizeof(buffer), file);
+    fclose(file);
+    if (length == 0) {
+        return nullptr;
+    }
+    size_t end = 0;
+    while (end < length && buffer[end] != '\0') {
+        end++;
+    }
+    return env->NewStringUTF(std::string(buffer, end).c_str());
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_bytecat_algui_AlguiHacker_AlguiNativeMemTool_test(JNIEnv *env, jclass clazz) {
     pid_t mypid = getpid();
@@ -335,11 +372,11 @@ Java_com_bytecat_algui_AlguiHacker_AlguiNativeMemTool_test(JNIEnv *env, jclass c
 
     int fd = open("/proc/self/mem", O_RDWR);
     if (fd < 0) {
-      __android_log_print(ANDROID_LOG_ERROR, "inject", "open failed errno=%d %s", errno, strerror(errno));
+      __android_log_print(ANDROID_LOG_ERROR, "FloatingConnect", "open failed errno=%d %s", errno, strerror(errno));
     } else {
       char buf[16];
       ssize_t n = pread(fd, buf, sizeof(buf), (off_t)0x1000);
-      __android_log_print(ANDROID_LOG_ERROR, "inject", "pread ret=%zd errno=%d %s", n, errno, strerror(errno));
+      __android_log_print(ANDROID_LOG_ERROR, "FloatingConnect", "pread ret=%zd errno=%d %s", n, errno, strerror(errno));
       close(fd);
     }
     return env->NewStringUTF(msg.c_str());

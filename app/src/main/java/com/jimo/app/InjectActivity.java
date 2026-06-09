@@ -20,6 +20,7 @@ import com.apk.axml.aXMLEncoder;
 import com.jimo.api.ApiConstant;
 import com.jimo.app.databinding.ActivityInjectBinding;
 import com.jimo.app.util.ApkUtils;
+import com.jimo.app.util.InjectedAppDetector;
 import com.jimo.app.util.Util;
 
 
@@ -126,20 +127,19 @@ public class InjectActivity extends AppCompatActivity {
             runOnUiThread(() -> bind.injectStatus.append("[manifest]解析成功\n\n"));
             Document doc = DocumentHelper.parseText(mManifest);
             Element root = doc.getRootElement();
-            String versionName = root.attributeValue("versionName");
             package_name=root.attributeValue("package");
-            if(versionName.contains("inject_")){
-                runOnUiThread(() -> bind.injectStatus.append("[错误]已经注入过了\n\n"));
-                return;
-            }
-            root.addAttribute("versionName","inject_"+versionName);
-            Util. addDynamicPermission(root,dynamicPermission);
-            runOnUiThread(() -> bind.injectStatus.append("[manifest]添加动态ipc权限:"+dynamicPermission+"\n\n"));
             Element appElement = root.element("application");
             if (appElement == null) {
                 runOnUiThread(() -> bind.injectStatus.append("[manifest]没找到application标签，停止注入\n\n"));
                 return;
             }
+            if (InjectedAppDetector.hasCommandService(appElement)) {
+                runOnUiThread(() -> bind.injectStatus.append("[错误]已经注入过了\n\n"));
+                return;
+            }
+            Util. addDynamicPermission(root,dynamicPermission);
+            Util.addUserPermission(root, dynamicPermission);
+            runOnUiThread(() -> bind.injectStatus.append("[manifest]添加动态ipc权限:"+dynamicPermission+"\n\n"));
             Util.setAndroidAttr(appElement, "debuggable", "false");
             Util.setAndroidAttr(appElement, "isTestOnly", "false");
             Util.setAndroidAttr(appElement, "extractNativeLibs", "true");

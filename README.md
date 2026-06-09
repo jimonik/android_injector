@@ -7,6 +7,7 @@
 ## 📋 目录
 
 - [项目简介](#项目简介)
+- [悬浮连接与目标进程状态（2026-06）](#-悬浮连接与目标进程状态2026-06)
 - [项目架构](#项目架构)
 - [注入原理](#注入原理)
 - [使用方法](#使用方法)
@@ -37,6 +38,68 @@
 - 内存分析工具
 - 逆向工程研究
 - Android 安全研究
+
+---
+
+## 🪟 悬浮连接与目标进程状态（2026-06）
+
+本节记录控制端 **GG 风格悬浮窗连接** 的演进与当前结论，便于后续继续验证 C++ 内存修改链路。
+
+### 已实现（控制端 / Java 层）
+
+| 能力 | 说明 |
+|------|------|
+| 悬浮球 + 可缩放面板 | `FloatingConnectService`，边缘/角落拖动调节大小，比例写入 `SharedPreferences` |
+| 已注入应用列表 | 通过 `CommandService` Manifest 声明检测，不再改 `versionName` |
+| 连接校验 | `InjectedConnectionVerifier`：Binder `ping`、`test()`、PID 快照、任务栈检测 |
+| 断开检测 | 心跳轮询 + `linkToDeath`；从最近任务划掉目标应用时通过 `isAppTaskActive()` 判断 |
+| 直连主进程 | 控制端 **直接 `bindService(HostService)`**（主进程），绕过 `:other` 中 CommandService 无法绑定主进程的问题 |
+| 统一日志 | Tag：`FloatingConnect`（含注入端 `CommandService` 与 JNI `LOGI`） |
+| 返回主页面 | 列表底栏按钮：关闭悬浮面板与悬浮球并回到 `MainActivity` |
+
+### 连接架构（当前推荐）
+
+```
+控制端 App
+    └── bindService(显式 ComponentName → HostService)   // 主进程，完整 AIDL
+            └── AlguiNativeMemTool (libAlgui.so)
+
+目标 APK（注入后）
+    ├── HostService      主进程，内存读写实际执行处
+    └── CommandService   :other 进程，可选；控制端不再依赖其转发
+```
+
+绑定必须使用 **显式 Intent**（`ApiConstant.createServiceIntent`）。Android 8+ 隐式 Service Intent 在荣耀/华为等机型上会静默失败。
+
+### 排查连接问题时
+
+```bash
+adb logcat -s FloatingConnect
+```
+
+常见失败原因与日志关键字：
+
+| 日志 | 含义 |
+|------|------|
+| `verify fail: AIDL_NOT_CONNECTED` | 仍在走 CommandService 或 HostService 未起来 |
+| `verify fail: TEST_EMPTY` | 主进程 native `test()` 无返回，检查 `libAlgui.so` 是否加载 |
+| `verify fail: TASK_INACTIVE` | 目标已从最近任务移除（预期断开） |
+| `HostService 绑定成功` | 直连主进程成功 |
+
+### 已知限制与未完全验证项
+
+1. **目标应用必须先能正常启动**；连接前会尝试 `getLaunchIntentForPackage` 唤醒界面。
+2. **`:other` 进程与主进程绑定** 在部分机型上不可靠，故控制端改为直连 `HostService`。
+3. **C++ 内存修改链路（搜索 / 写入 / 冻结）** 在悬浮连接场景下 **尚未做完整的端到端验收**：
+   - JNI 与 `memory.cpp` 在直装进程内已有实现与 fallback（`process_vm_readv` 等）；
+   - 但在「注入第三方 APK + 悬浮窗连接 + 实际游戏/邮箱进程」路径上，仍需用 `ConnectActivity` 或后续 UI 逐项验证搜索、改值、冻结是否成功。
+4. README 中部分 **Lua 脚本** 描述为历史能力；若仓库已移除脚本模块，以当前 `app` 源码为准。
+
+### 注入后请确认
+
+1. 使用本仓库最新版 **重新注入** 目标 APK（含 `injector.dex`、`libAlgui.so`、显式 Service 绑定逻辑）。
+2. 卸载旧包后安装注入包。
+3. 控制端与注入包均使用最新构建。
 
 ---
 
@@ -1082,18 +1145,20 @@ adb install -t output.apk
 ### 2. 连接 AIDL 失败？
 
 **可能原因**：
-- 目标应用未启动（先打开目标 APP）
-- 服务未正确注入（检查 Manifest 是否有 CommandService）
-- 包名不匹配（检查选择的包名是否正确）
+- 目标应用未启动（先打开目标 APP，或依赖悬浮窗自动唤醒）
+- 注入包过旧（需含 `HostService` / `CommandService` 与最新 dex）
+- 仍使用隐式 Service Intent（已改为显式 `ComponentName`，需重新注入）
+- 包名不匹配
 
 **调试**：
 ```bash
-# 查看目标应用是否有 :aidl 进程
-adb shell ps | grep <包名>
+adb logcat -s FloatingConnect
 
-# 查看服务是否注册
-adb shell dumpsys activity services | grep CommandService
+adb shell ps -A | grep <包名>
+adb shell dumpsys activity services | grep bytecat.algui
 ```
+
+成功时应出现 `HostService 绑定成功` 与 `连接成功: <包名> mainPid=...`。
 
 ### 3. 内存搜索返回空数组？
 
@@ -1106,7 +1171,7 @@ adb shell dumpsys activity services | grep CommandService
 **调试**：
 ```bash
 # 查看 native 日志
-adb logcat | grep "emmmmmmmmm"
+adb logcat -s FloatingConnect
 
 # 查看是否触发 fallback
 adb logcat | grep "fallback"

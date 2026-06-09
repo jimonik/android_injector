@@ -2,6 +2,7 @@ package com.bytecat.algui.service;
 
 import static android.os.Process.myPid;
 
+import android.app.ActivityManager;
 import android.app.Service;
 import android.content.ComponentName;
 import android.content.Context;
@@ -11,26 +12,42 @@ import android.os.IBinder;
 import android.os.RemoteException;
 import android.util.Log;
 
+import com.bytecat.algui.AlguiHacker.AlguiNativeMemTool;
 import com.bytecat.algui.ICommandService;
 import com.jimo.api.ApiConstant;
+import com.jimo.api.ConnectLog;
+
+import java.util.List;
 
 public class CommandService extends Service {
-    private static final String TAG = "emmmmmmmm";
+    private static final String TAG = ConnectLog.TAG;
     private ICommandService service;
     private IBinder ibinder;
+    private final IBinder.DeathRecipient hostDeathRecipient = this::clearHostConnection;
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
-            ibinder =binder;
+            clearHostConnection();
+            ibinder = binder;
             Log.i(TAG, "宿主的ipc other进程 连接上了 宿主进程");
             service = ICommandService.Stub.asInterface(binder);
+            try {
+                binder.linkToDeath(hostDeathRecipient, 0);
+            } catch (RemoteException e) {
+                clearHostConnection();
+            }
         }
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
             Log.i(TAG, "宿主的ipc other进程 断开了 宿主进程");
-            ibinder =null;
-            service =null;
+            clearHostConnection();
+        }
+
+        @Override
+        public void onBindingDied(ComponentName name) {
+            Log.i(TAG, "宿主进程 Binder 已死亡");
+            clearHostConnection();
         }
     };
 
@@ -38,28 +55,71 @@ public class CommandService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        Log.i(TAG, "onCreate: CommandService");
-        Intent intent = new Intent(ApiConstant.HostServiceName);
-        intent.setPackage(getPackageName());
-        bindService(intent, connection, Context.BIND_AUTO_CREATE);
+        Log.i(TAG, "onCreate: CommandService pid=" + myPid());
+        bindHostServiceIfNeeded();
+    }
+
+    private void bindHostServiceIfNeeded() {
+        Intent intent = ApiConstant.createServiceIntent(getPackageName(), ApiConstant.HostServiceName);
+        try {
+            boolean bound = bindService(intent, connection, Context.BIND_AUTO_CREATE);
+            Log.i(TAG, "bindHostServiceIfNeeded: bound=" + bound + " pkg=" + getPackageName());
+        } catch (Exception e) {
+            Log.w(TAG, "bindHostServiceIfNeeded failed: " + e.getMessage());
+        }
     }
 
 
     @Override
     public void onDestroy() {
         super.onDestroy();
-       try{
-           unbindService(connection);
-           service =null;
-           ibinder =null;
-       }catch (Exception ignore){}
+        try {
+            unbindService(connection);
+        } catch (Exception ignore) {
+        }
+        clearHostConnection();
+    }
+
+    private void clearHostConnection() {
+        if (ibinder != null) {
+            try {
+                ibinder.unlinkToDeath(hostDeathRecipient, 0);
+            } catch (Exception ignore) {
+            }
+        }
+        ibinder = null;
+        service = null;
+    }
+
+    private boolean isMainProcessAlive(int pid) {
+        if (!AlguiNativeMemTool.isProcessAlive(pid)) {
+            return false;
+        }
+        String processName = AlguiNativeMemTool.readProcessName(pid);
+        return getPackageName().equals(processName);
+    }
+
+    private boolean hasActiveAppTask() {
+        try {
+            if (service != null && ibinder != null && ibinder.pingBinder()) {
+                return service.isAppTaskActive();
+            }
+        } catch (RemoteException e) {
+            clearHostConnection();
+        }
+        ActivityManager activityManager =
+                (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        if (activityManager == null) {
+            return false;
+        }
+        List<ActivityManager.AppTask> tasks = activityManager.getAppTasks();
+        return tasks != null && !tasks.isEmpty();
     }
     private final ICommandService.Stub binder = new ICommandService.Stub() {
         @Override
         public void bindAidlToApp() {
-            Log.i(TAG, "onCreate: CommandService");
-            Intent intent = new Intent(ApiConstant.HostServiceName).setPackage(getPackageName());
-            bindService(intent, connection, Context.BIND_AUTO_CREATE);
+            Log.i(TAG, "bindAidlToApp");
+            bindHostServiceIfNeeded();
         }
 
 
@@ -75,12 +135,41 @@ public class CommandService extends Service {
 
         @Override
         public boolean isAidlConnectApp()  {
-            if(service==null||ibinder==null||!ibinder.pingBinder()){
-                Log.i(TAG, "getPid: 宿主进程不存在");
+            if (service == null || ibinder == null) {
+                Log.i(TAG, "isAidlConnectApp: HostService 未绑定，重试 bind");
+                bindHostServiceIfNeeded();
                 return false;
-            }else {
-                return true;
             }
+            if (!ibinder.pingBinder()) {
+                Log.i(TAG, "isAidlConnectApp: HostService Binder 已失效");
+                clearHostConnection();
+                bindHostServiceIfNeeded();
+                return false;
+            }
+            try {
+                int hostPid = service.getPid();
+                if (!isMainProcessAlive(hostPid)) {
+                    Log.i(TAG, "isAidlConnectApp: 主进程不存在 pid=" + hostPid);
+                    clearHostConnection();
+                    return false;
+                }
+                String testResult = service.test();
+                boolean alive = testResult != null && !testResult.isEmpty();
+                if (!alive) {
+                    Log.i(TAG, "isAidlConnectApp: 主进程无响应");
+                    clearHostConnection();
+                }
+                return alive;
+            } catch (RemoteException e) {
+                Log.i(TAG, "isAidlConnectApp: 主进程 IPC 异常");
+                clearHostConnection();
+                return false;
+            }
+        }
+
+        @Override
+        public boolean isAppTaskActive() {
+            return hasActiveAppTask();
         }
 
         @Override

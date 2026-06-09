@@ -16,7 +16,7 @@ using namespace std;
 #include <errno.h>
 #include <string.h>
 
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "emmmmmmmmmmmmm", __VA_ARGS__)
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "FloatingConnect", __VA_ARGS__)
 
 //内存区域
 #define RANGE_ALL 0        // 所有内存区域  -  全部内存		

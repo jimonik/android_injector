@@ -3,10 +3,13 @@ package com.bytecat.algui.service;
 import static android.os.Process.killProcess;
 import static android.os.Process.myPid;
 
+import android.app.ActivityManager;
 import android.app.Service;
 import android.content.Intent;
 import android.os.IBinder;
 import android.os.RemoteException;
+
+import java.util.List;
 
 import com.bytecat.algui.AlguiHacker.AlguiNativeMemTool;
 import com.bytecat.algui.ICommandService;
@@ -22,7 +25,17 @@ public class HostService extends Service {
         }
         @Override
         public boolean isAidlConnectApp()  {
-            return false;
+            return true;
+        }
+        @Override
+        public boolean isAppTaskActive() {
+            ActivityManager activityManager =
+                    (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            if (activityManager == null) {
+                return false;
+            }
+            List<ActivityManager.AppTask> tasks = activityManager.getAppTasks();
+            return tasks != null && !tasks.isEmpty();
         }
         @Override
         public void killSelf(boolean onlyMainProcess) throws RemoteException {

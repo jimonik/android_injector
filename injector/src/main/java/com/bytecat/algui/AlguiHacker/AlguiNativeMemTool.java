@@ -62,4 +62,7 @@ public class AlguiNativeMemTool {
     public static native String getMemoryAreaName(); // 获取当前内存名称
     public static native String getDataTypeName(int typeId); // 获取指定数据类型id的数据类型名称
     public static native String test();
+    /** 同 UID 下检测进程是否仍存在 */
+    public static native boolean isProcessAlive(int pid);
+    public static native String readProcessName(int pid);
 }

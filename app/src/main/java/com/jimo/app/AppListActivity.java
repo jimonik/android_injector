@@ -5,7 +5,6 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.util.Log;
 
 import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
@@ -17,9 +16,9 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.jimo.app.adp.AppListAdapter;
 import com.jimo.app.databinding.ActivityAppListBinding;
+import com.jimo.app.util.InjectedAppDetector;
 
 import java.util.ArrayList;
-import java.util.List;
 
 public class AppListActivity extends AppCompatActivity {
 
@@ -45,20 +44,25 @@ public class AppListActivity extends AppCompatActivity {
                 selectInjected,
                 app,
                 appInfo -> {
+            String packageName = appInfo.applicationInfo.packageName;
             Intent data = new Intent();
-            data.putExtra("sourceDir",appInfo.applicationInfo.sourceDir );
-            data.putExtra("packageName",appInfo.applicationInfo.packageName );
+            data.putExtra("sourceDir", appInfo.applicationInfo.sourceDir);
+            data.putExtra("packageName", packageName);
             setResult(RESULT_OK, data);
             finish();
         });
         bind.list.setAdapter(adp);
         bind.list.setLayoutManager(new LinearLayoutManager(this));
-        List<PackageInfo>pkginfo=new ArrayList<>();
-        for (PackageInfo pkg : pm.getInstalledPackages(0)) {
-            if ((pkg.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
-                pkginfo.add(pkg);
+        for (PackageInfo pkg : pm.getInstalledPackages(PackageManager.GET_SERVICES)) {
+            if ((pkg.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0) {
+                continue;
             }
+            boolean isInjected = InjectedAppDetector.isInjected(pm, pkg.packageName);
+            if (selectInjected != isInjected) {
+                continue;
+            }
+            app.add(pkg);
         }
-        app.addAll(pkginfo);
+        adp.notifyDataSetChanged();
     }
 }

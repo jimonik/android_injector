@@ -102,6 +102,7 @@ dependencies {
     implementation(libs.material)
     implementation(libs.activity)
     implementation(libs.constraintlayout)
+    implementation(libs.recyclerview)
     implementation(libs.guava )
     implementation("org.dom4j:dom4j:2.2.0")
     implementation("com.android.tools.build:apksig:8.11.0")
@@ -109,10 +110,5 @@ dependencies {
     implementation(project(":api"))
     implementation(libs.baksmali)
     implementation(libs.smali)
-    // Lua 引擎
-    implementation("org.luaj:luaj-jse:3.0.1")
-    // Sora Editor - 专业代码编辑器
-    implementation("io.github.Rosemoe.sora-editor:editor:0.23.4")
-//    implementation("net.dongliu:apk-parser:+")
 
 }

@@ -4,6 +4,8 @@ interface ICommandService {
     int getPid();
     int getAidlPid();
     boolean isAidlConnectApp();
+    /** 目标应用是否仍在任务栈/最近任务中（从注入端同 UID 检测） */
+    boolean isAppTaskActive();
     void killSelf(boolean onlyMainProcess);
     void bindAidlToApp();
     String test();
