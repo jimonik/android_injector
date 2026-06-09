@@ -27,6 +27,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -40,9 +41,16 @@ import com.jimo.api.ApiConstant;
 import com.jimo.api.ConnectLog;
 import com.jimo.app.MainActivity;
 import com.jimo.app.R;
+import com.google.android.material.tabs.TabLayout;
 
+import com.jimo.app.script.LuaScriptRunner;
+import com.jimo.app.script.ScriptPickerEntry;
+import com.jimo.app.script.ScriptRepository;
+
+import java.io.File;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FloatingConnectService extends Service {
 
@@ -71,11 +79,24 @@ public class FloatingConnectService extends Service {
     private float panelWidthScale = FloatingPanelPrefs.DEFAULT_SCALE;
     private float panelHeightScale = FloatingPanelPrefs.DEFAULT_SCALE;
     private View viewConnected;
+    private View viewScriptList;
     private RecyclerView appList;
+    private TabLayout floatScriptTabLayout;
+    private RecyclerView scriptListDefault;
+    private RecyclerView scriptListUser;
     private TextView tvEmptyApps;
+    private TextView tvEmptyDefaultScripts;
+    private TextView tvEmptyUserScripts;
     private ImageView ivConnectedIcon;
     private TextView tvConnectedName;
+    private Button btnRunScript;
+    private Button btnClearScriptLog;
+    private TextView tvScriptLog;
+    private ScrollView scrollScriptLog;
     private FloatingInjectedAppAdapter appAdapter;
+    private FloatingScriptAdapter defaultScriptAdapter;
+    private FloatingScriptAdapter userScriptAdapter;
+    private final AtomicBoolean scriptRunning = new AtomicBoolean(false);
 
     @Nullable
     private PackageInfo connectedApp;
@@ -258,21 +279,67 @@ public class FloatingConnectService extends Service {
         updateScaleLabel(panelWidthScale, panelHeightScale);
         viewAppList = floatPanel.findViewById(R.id.viewAppList);
         viewConnected = floatPanel.findViewById(R.id.viewConnected);
+        viewScriptList = floatPanel.findViewById(R.id.viewScriptList);
         appList = floatPanel.findViewById(R.id.appList);
+        floatScriptTabLayout = floatPanel.findViewById(R.id.floatScriptTabLayout);
+        scriptListDefault = floatPanel.findViewById(R.id.scriptListDefault);
+        scriptListUser = floatPanel.findViewById(R.id.scriptListUser);
         tvEmptyApps = floatPanel.findViewById(R.id.tvEmptyApps);
+        tvEmptyDefaultScripts = floatPanel.findViewById(R.id.tvEmptyDefaultScripts);
+        tvEmptyUserScripts = floatPanel.findViewById(R.id.tvEmptyUserScripts);
         ivConnectedIcon = floatPanel.findViewById(R.id.ivConnectedIcon);
         tvConnectedName = floatPanel.findViewById(R.id.tvConnectedName);
+        btnRunScript = floatPanel.findViewById(R.id.btnRunScript);
+        btnClearScriptLog = floatPanel.findViewById(R.id.btnClearScriptLog);
+        tvScriptLog = floatPanel.findViewById(R.id.tvScriptLog);
+        scrollScriptLog = floatPanel.findViewById(R.id.scrollScriptLog);
         Button btnDisconnect = floatPanel.findViewById(R.id.btnDisconnect);
         Button btnBackMain = floatPanel.findViewById(R.id.btnBackMain);
+        Button btnBackConnected = floatPanel.findViewById(R.id.btnBackConnected);
         ImageButton btnClose = floatPanel.findViewById(R.id.btnPanelClose);
 
         PackageManager pm = getPackageManager();
         appAdapter = new FloatingInjectedAppAdapter(pm, this::connectToApp);
         appList.setLayoutManager(new LinearLayoutManager(themed));
         appList.setAdapter(appAdapter);
+        FloatingScriptAdapter.OnScriptClickListener scriptClickListener = entry -> {
+            hideScriptPicker();
+            runScriptEntry(entry);
+        };
+        defaultScriptAdapter = new FloatingScriptAdapter(scriptClickListener);
+        userScriptAdapter = new FloatingScriptAdapter(scriptClickListener);
+        scriptListDefault.setLayoutManager(new LinearLayoutManager(themed));
+        scriptListUser.setLayoutManager(new LinearLayoutManager(themed));
+        scriptListDefault.setAdapter(defaultScriptAdapter);
+        scriptListUser.setAdapter(userScriptAdapter);
+        if (floatScriptTabLayout.getTabCount() == 0) {
+            floatScriptTabLayout.addTab(floatScriptTabLayout.newTab().setText("默认脚本"));
+            floatScriptTabLayout.addTab(floatScriptTabLayout.newTab().setText("用户脚本"));
+        }
+        floatScriptTabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab tab) {
+                showFloatScriptTab(tab.getPosition());
+            }
+
+            @Override
+            public void onTabUnselected(TabLayout.Tab tab) {
+            }
+
+            @Override
+            public void onTabReselected(TabLayout.Tab tab) {
+            }
+        });
 
         btnDisconnect.setOnClickListener(v -> disconnect());
+        btnRunScript.setOnClickListener(v -> showScriptPicker());
+        btnClearScriptLog.setOnClickListener(v -> {
+            if (tvScriptLog != null) {
+                tvScriptLog.setText("");
+            }
+        });
         btnBackMain.setOnClickListener(v -> returnToMain());
+        btnBackConnected.setOnClickListener(v -> hideScriptPicker());
         btnClose.setOnClickListener(v -> hidePanel());
 
         View panelHeader = floatPanel.findViewById(R.id.panelHeader);
@@ -337,6 +404,9 @@ public class FloatingConnectService extends Service {
         }
         viewAppList.setVisibility(View.VISIBLE);
         viewConnected.setVisibility(View.GONE);
+        if (viewScriptList != null) {
+            viewScriptList.setVisibility(View.GONE);
+        }
         tvPanelTitle.setText("选择应用");
         refreshAppList();
     }
@@ -347,10 +417,119 @@ public class FloatingConnectService extends Service {
         }
         PackageManager pm = getPackageManager();
         viewAppList.setVisibility(View.GONE);
+        if (viewScriptList != null) {
+            viewScriptList.setVisibility(View.GONE);
+        }
         viewConnected.setVisibility(View.VISIBLE);
         tvPanelTitle.setText("已连接");
         ivConnectedIcon.setImageDrawable(pm.getApplicationIcon(connectedApp.applicationInfo));
         tvConnectedName.setText(pm.getApplicationLabel(connectedApp.applicationInfo));
+        updateScriptButtons();
+    }
+
+    private void updateScriptButtons() {
+        if (btnRunScript == null) {
+            return;
+        }
+        btnRunScript.setEnabled(!scriptRunning.get());
+    }
+
+    private void showScriptPicker() {
+        if (viewScriptList == null || defaultScriptAdapter == null || userScriptAdapter == null) {
+            return;
+        }
+        viewAppList.setVisibility(View.GONE);
+        viewConnected.setVisibility(View.GONE);
+        viewScriptList.setVisibility(View.VISIBLE);
+        tvPanelTitle.setText("执行脚本");
+        List<ScriptPickerEntry> defaultEntries = ScriptRepository.listDefaultPickerEntries(this);
+        List<ScriptPickerEntry> userEntries = ScriptRepository.listUserPickerEntries(this);
+        defaultScriptAdapter.submitList(defaultEntries);
+        userScriptAdapter.submitList(userEntries);
+        if (floatScriptTabLayout != null) {
+            TabLayout.Tab tab = floatScriptTabLayout.getTabAt(0);
+            if (tab != null) {
+                tab.select();
+            }
+        }
+        showFloatScriptTab(0, defaultEntries.size(), userEntries.size());
+    }
+
+    private void showFloatScriptTab(int index) {
+        int defaultCount = defaultScriptAdapter != null ? defaultScriptAdapter.getItemCount() : 0;
+        int userCount = userScriptAdapter != null ? userScriptAdapter.getItemCount() : 0;
+        showFloatScriptTab(index, defaultCount, userCount);
+    }
+
+    private void showFloatScriptTab(int index, int defaultCount, int userCount) {
+        if (scriptListDefault == null || scriptListUser == null) {
+            return;
+        }
+        boolean isDefault = index == 0;
+        scriptListDefault.setVisibility(isDefault && defaultCount > 0 ? View.VISIBLE : View.GONE);
+        scriptListUser.setVisibility(!isDefault && userCount > 0 ? View.VISIBLE : View.GONE);
+        if (tvEmptyDefaultScripts != null) {
+            tvEmptyDefaultScripts.setVisibility(isDefault && defaultCount == 0 ? View.VISIBLE : View.GONE);
+        }
+        if (tvEmptyUserScripts != null) {
+            tvEmptyUserScripts.setVisibility(!isDefault && userCount == 0 ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void hideScriptPicker() {
+        if (viewScriptList == null) {
+            return;
+        }
+        viewScriptList.setVisibility(View.GONE);
+        if (isConnectionAlive()) {
+            showConnectedView();
+        } else {
+            showAppListView();
+        }
+    }
+
+    private void runScriptEntry(ScriptPickerEntry entry) {
+        if (commandService == null || connectedApp == null) {
+            toast("请先连接目标应用");
+            return;
+        }
+        if (!scriptRunning.compareAndSet(false, true)) {
+            toast("脚本正在执行中");
+            return;
+        }
+        updateScriptButtons();
+        appendScriptLog("\n──────────────\n");
+        LuaScriptRunner.runByRef(this, commandService, entry.scriptRef(), connectedApp.packageName,
+                new LuaScriptRunner.Callback() {
+                    @Override
+                    public void onLog(String message) {
+                        mainHandler.post(() -> appendScriptLog(message + "\n"));
+                    }
+
+                    @Override
+                    public void onFinished(boolean success, @Nullable String error) {
+                        mainHandler.post(() -> {
+                            scriptRunning.set(false);
+                            updateScriptButtons();
+                            if (success) {
+                                appendScriptLog("✓ 执行完成\n");
+                            } else {
+                                appendScriptLog("✗ 失败: " + (error != null ? error : "未知错误") + "\n");
+                                toast("脚本执行失败");
+                            }
+                        });
+                    }
+                });
+    }
+
+    private void appendScriptLog(String text) {
+        if (tvScriptLog == null) {
+            return;
+        }
+        tvScriptLog.append(text);
+        if (scrollScriptLog != null) {
+            scrollScriptLog.post(() -> scrollScriptLog.fullScroll(View.FOCUS_DOWN));
+        }
     }
 
     private void refreshAppList() {
@@ -408,6 +587,7 @@ public class FloatingConnectService extends Service {
             connecting = false;
             startConnectionWatchdog();
             showConnectedView();
+            LuaScriptRunner.runDefaultScriptIfAny(this, commandService, connectedApp.packageName);
             return;
         }
         if (attempt + 1 < VERIFY_MAX_ATTEMPTS) {

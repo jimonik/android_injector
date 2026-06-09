@@ -45,9 +45,11 @@ public class AppListActivity extends AppCompatActivity {
                 app,
                 appInfo -> {
             String packageName = appInfo.applicationInfo.packageName;
+            CharSequence label = appInfo.applicationInfo.loadLabel(pm);
             Intent data = new Intent();
             data.putExtra("sourceDir", appInfo.applicationInfo.sourceDir);
             data.putExtra("packageName", packageName);
+            data.putExtra("appLabel", label != null ? label.toString() : packageName);
             setResult(RESULT_OK, data);
             finish();
         });

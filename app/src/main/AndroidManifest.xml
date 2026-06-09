@@ -30,6 +30,9 @@
             android:name=".InjectActivity"
             android:exported="false" />
         <activity
+            android:name=".LuaEditorActivity"
+            android:exported="false" />
+        <activity
             android:name=".AppListActivity"
             android:exported="false" />
         <activity

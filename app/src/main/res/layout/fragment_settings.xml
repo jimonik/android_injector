@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context=".settings.SettingsFragment">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="悬浮窗"
+                android:textStyle="bold" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchAutoFloating"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="启动应用时自动打开悬浮连接窗" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="开启后进入主页会请求悬浮窗权限并启动绿色悬浮球"
+                android:textColor="@color/tip"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnStartFloatingNow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="立即启动悬浮窗" />
+
+            <Button
+                android:id="@+id/btnStopFloating"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="关闭悬浮窗" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="连接后自动执行"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvDefaultScript"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="自动脚本：未选择"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="悬浮窗连接成功后会自动执行所选脚本"
+                android:textColor="@color/tip"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnPickDefaultScript"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="选择自动执行脚本" />
+
+            <Button
+                android:id="@+id/btnClearDefaultScript"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="清除自动脚本" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
