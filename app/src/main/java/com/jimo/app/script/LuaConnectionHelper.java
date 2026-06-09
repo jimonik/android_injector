@@ -12,6 +12,8 @@ import androidx.annotation.Nullable;
 import com.jimo.inject.ICommandService;
 import com.jimo.api.ApiConstant;
 import com.jimo.api.ConnectLog;
+import com.jimo.app.connect.InjectServiceFacade;
+import com.jimo.app.settings.AppPrefs;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -25,25 +27,58 @@ public class LuaConnectionHelper implements LuaServiceProvider {
     @Nullable
     private ICommandService service;
     @Nullable
+    private ICommandService hostService;
+    @Nullable
+    private ICommandService commandService;
+    @Nullable
     private CountDownLatch latch;
-    private final AtomicBoolean bound = new AtomicBoolean(false);
+    private final AtomicBoolean hostBound = new AtomicBoolean(false);
+    private final AtomicBoolean commandBound = new AtomicBoolean(false);
 
-    private final ServiceConnection connection = new ServiceConnection() {
+    private final ServiceConnection hostConnection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
-            service = ICommandService.Stub.asInterface(binder);
-            Log.i(TAG, "Lua 连接成功: " + name);
-            if (latch != null) {
-                latch.countDown();
+            hostService = ICommandService.Stub.asInterface(binder);
+            Log.i(TAG, "Lua HostService 连接成功: " + name);
+            if (!AppPrefs.isConnectViaCommandService(appContext)) {
+                service = hostService;
+                countDownLatch();
+            } else if (pendingPackage != null) {
+                bindCommandService(pendingPackage);
             }
         }
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
+            hostService = null;
             service = null;
-            Log.w(TAG, "Lua 连接断开: " + name);
+            Log.w(TAG, "Lua HostService 连接断开: " + name);
         }
     };
+
+    private final ServiceConnection commandConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            commandService = ICommandService.Stub.asInterface(binder);
+            if (hostService != null) {
+                service = new InjectServiceFacade(hostService, commandService);
+            } else {
+                service = commandService;
+            }
+            Log.i(TAG, "Lua CommandService 连接成功: " + name);
+            countDownLatch();
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            commandService = null;
+            service = null;
+            Log.w(TAG, "Lua CommandService 连接断开: " + name);
+        }
+    };
+
+    @Nullable
+    private String pendingPackage;
 
     public LuaConnectionHelper(Context context) {
         this.appContext = context.getApplicationContext();
@@ -67,13 +102,35 @@ public class LuaConnectionHelper implements LuaServiceProvider {
         }
         disconnect();
         latch = new CountDownLatch(1);
-        Intent intent = ApiConstant.createServiceIntent(packageName, ApiConstant.HostServiceName);
-        boolean ok = appContext.bindService(intent, connection, Context.BIND_AUTO_CREATE);
+        pendingPackage = packageName;
+        Intent hostIntent = ApiConstant.createServiceIntent(packageName, ApiConstant.HostServiceName);
+        boolean ok = appContext.bindService(hostIntent, hostConnection, Context.BIND_AUTO_CREATE);
         if (!ok) {
-            Log.w(TAG, "Lua bindService 失败: " + packageName);
+            Log.w(TAG, "Lua HostService bindService 失败: " + packageName);
             return false;
         }
-        bound.set(true);
+        hostBound.set(true);
+        if (!AppPrefs.isConnectViaCommandService(appContext)) {
+            return awaitConnected(timeoutSeconds);
+        }
+        return awaitConnected(timeoutSeconds);
+    }
+
+    private void bindCommandService(String packageName) {
+        if (commandBound.get()) {
+            return;
+        }
+        Intent intent = ApiConstant.createServiceIntent(packageName, ApiConstant.CommandServiceName);
+        boolean ok = appContext.bindService(intent, commandConnection, Context.BIND_AUTO_CREATE);
+        if (!ok) {
+            Log.w(TAG, "Lua CommandService bindService 失败: " + packageName);
+            countDownLatch();
+            return;
+        }
+        commandBound.set(true);
+    }
+
+    private boolean awaitConnected(int timeoutSeconds) {
         try {
             boolean connected = latch.await(timeoutSeconds, TimeUnit.SECONDS);
             return connected && service != null;
@@ -83,14 +140,29 @@ public class LuaConnectionHelper implements LuaServiceProvider {
         }
     }
 
+    private void countDownLatch() {
+        if (latch != null) {
+            latch.countDown();
+        }
+    }
+
     public void disconnect() {
-        if (bound.compareAndSet(true, false)) {
+        if (commandBound.compareAndSet(true, false)) {
             try {
-                appContext.unbindService(connection);
+                appContext.unbindService(commandConnection);
             } catch (Exception ignored) {
             }
         }
+        if (hostBound.compareAndSet(true, false)) {
+            try {
+                appContext.unbindService(hostConnection);
+            } catch (Exception ignored) {
+            }
+        }
+        hostService = null;
+        commandService = null;
         service = null;
         latch = null;
+        pendingPackage = null;
     }
 }

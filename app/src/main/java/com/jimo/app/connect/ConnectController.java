@@ -219,7 +219,8 @@ public class ConnectController {
         mainPidsBeforeBind = InjectedConnectionVerifier.snapshotMainProcessPids(context, packageName);
         selectedPackageName = packageName;
         bind.packetName.setText("已选择" + packageName);
-        Intent intent = ApiConstant.createServiceIntent(packageName, ApiConstant.HostServiceName);
+        Intent intent = ApiConstant.createServiceIntent(
+                packageName, InjectConnectMode.serviceClassName(context));
         try {
             context.unbindService(connection);
         } catch (Exception ignore) {

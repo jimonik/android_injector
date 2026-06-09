@@ -46,6 +46,7 @@ import com.google.android.material.tabs.TabLayout;
 import com.jimo.app.script.LuaScriptRunner;
 import com.jimo.app.script.ScriptPickerEntry;
 import com.jimo.app.script.ScriptRepository;
+import com.jimo.app.settings.AppPrefs;
 
 import java.io.File;
 import java.util.List;
@@ -59,7 +60,11 @@ public class FloatingConnectService extends Service {
     private static final int NOTIFICATION_ID = 1001;
     private static final long CONNECTION_CHECK_INTERVAL_MS = 1000L;
     private static final int VERIFY_MAX_ATTEMPTS = 12;
-    private static final long VERIFY_RETRY_MS = 500L;
+    private static final int VERIFY_MAX_ATTEMPTS_COMMAND = 12;
+    private static final long VERIFY_RETRY_MS_HOST = 500L;
+    private static final long VERIFY_RETRY_MS_COMMAND = 500L;
+    private static final long VERIFY_INITIAL_DELAY_HOST = 300L;
+    private static final long VERIFY_INITIAL_DELAY_COMMAND = 500L;
     public static final String ACTION_STOP = "com.jimo.app.action.STOP_FLOATING";
 
     private WindowManager windowManager;
@@ -101,30 +106,48 @@ public class FloatingConnectService extends Service {
     @Nullable
     private PackageInfo connectedApp;
     @Nullable
+    private ICommandService hostService;
+    @Nullable
+    private IBinder hostServiceBinder;
+    @Nullable
     private ICommandService commandService;
     @Nullable
     private IBinder serviceBinder;
+    @Nullable
+    private InjectServiceFacade serviceFacade;
     private Set<Integer> mainPidsBeforeBind = java.util.Collections.emptySet();
     @Nullable
     private InjectedConnectionVerifier.ConnectionSnapshot connectionSnapshot;
     private boolean connecting;
+    private int verifySessionId;
+    private boolean hostBindRequested;
+    private boolean commandBindRequested;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final IBinder.DeathRecipient deathRecipient = () -> mainHandler.post(this::onConnectionLost);
+    private final IBinder.DeathRecipient hostDeathRecipient = () -> mainHandler.post(this::onConnectionLost);
+    private final IBinder.DeathRecipient commandDeathRecipient = () -> mainHandler.post(this::onConnectionLost);
     private final Runnable connectionWatchdog = this::checkConnectionAlive;
-    private final ServiceConnection connection = new ServiceConnection() {
+    private final ServiceConnection hostServiceConnection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
-            commandService = ICommandService.Stub.asInterface(binder);
-            serviceBinder = binder;
+            hostService = ICommandService.Stub.asInterface(binder);
+            hostServiceBinder = binder;
             try {
-                binder.linkToDeath(deathRecipient, 0);
+                binder.linkToDeath(hostDeathRecipient, 0);
             } catch (RemoteException e) {
                 mainHandler.post(() -> onConnectFailed("HostService Binder linkToDeath 失败"));
                 return;
             }
-            Log.i(TAG, "HostService 绑定成功: " + name);
-            mainHandler.postDelayed(() -> verifyConnection(), 300);
+            Log.i(TAG, "主进程 HostService 绑定成功: " + name);
+            if (AppPrefs.isConnectViaCommandService(FloatingConnectService.this)) {
+                if (connectedApp != null) {
+                    bindCommandService(connectedApp.packageName);
+                }
+            } else {
+                commandService = hostService;
+                serviceBinder = hostServiceBinder;
+                scheduleVerifySession();
+            }
         }
 
         @Override
@@ -140,6 +163,36 @@ public class FloatingConnectService extends Service {
         @Override
         public void onNullBinding(ComponentName name) {
             onConnectFailed("HostService 返回空绑定");
+        }
+    };
+    private final ServiceConnection aidlConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            commandService = ICommandService.Stub.asInterface(binder);
+            serviceBinder = binder;
+            try {
+                binder.linkToDeath(commandDeathRecipient, 0);
+            } catch (RemoteException e) {
+                mainHandler.post(() -> onConnectFailed("CommandService Binder linkToDeath 失败"));
+                return;
+            }
+            Log.i(TAG, "子进程 CommandService 绑定成功: " + name);
+            scheduleVerifySession();
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            onConnectionLost();
+        }
+
+        @Override
+        public void onBindingDied(ComponentName name) {
+            onConnectionLost();
+        }
+
+        @Override
+        public void onNullBinding(ComponentName name) {
+            onConnectFailed("CommandService 返回空绑定");
         }
     };
 
@@ -421,7 +474,8 @@ public class FloatingConnectService extends Service {
             viewScriptList.setVisibility(View.GONE);
         }
         viewConnected.setVisibility(View.VISIBLE);
-        tvPanelTitle.setText("已连接");
+        String modeShort = AppPrefs.isConnectViaCommandService(this) ? "子进程" : "主进程";
+        tvPanelTitle.setText("已连接 · " + modeShort);
         ivConnectedIcon.setImageDrawable(pm.getApplicationIcon(connectedApp.applicationInfo));
         tvConnectedName.setText(pm.getApplicationLabel(connectedApp.applicationInfo));
         updateScriptButtons();
@@ -489,7 +543,7 @@ public class FloatingConnectService extends Service {
     }
 
     private void runScriptEntry(ScriptPickerEntry entry) {
-        if (commandService == null || connectedApp == null) {
+        if (getActiveService() == null || connectedApp == null) {
             toast("请先连接目标应用");
             return;
         }
@@ -499,7 +553,7 @@ public class FloatingConnectService extends Service {
         }
         updateScriptButtons();
         appendScriptLog("\n──────────────\n");
-        LuaScriptRunner.runByRef(this, commandService, entry.scriptRef(), connectedApp.packageName,
+        LuaScriptRunner.runByRef(this, getActiveService(), entry.scriptRef(), connectedApp.packageName,
                 new LuaScriptRunner.Callback() {
                     @Override
                     public void onLog(String message) {
@@ -549,32 +603,104 @@ public class FloatingConnectService extends Service {
         }
         mainPidsBeforeBind = InjectedConnectionVerifier.snapshotMainProcessPids(
                 getApplicationContext(), app.packageName);
-        Log.i(TAG, "开始连接: " + app.packageName
+        String connectMode = InjectConnectMode.displayLabel(this);
+        Log.i(TAG, "开始连接: " + app.packageName + " 模式=" + connectMode
                 + " 连接前主进程快照=" + mainPidsBeforeBind);
         connecting = true;
         connectedApp = app;
         unbindTargetService();
         prepareTargetForConnect(app.packageName);
-        Intent intent = ApiConstant.createServiceIntent(app.packageName, ApiConstant.HostServiceName);
-        boolean bound = bindService(intent, connection, Context.BIND_AUTO_CREATE);
-        if (!bound) {
-            onConnectFailed("bindService 返回 false，请确认目标应用已重新注入");
-        }
+        bindHostService(app.packageName);
     }
 
-    private void verifyConnection() {
-        verifyConnectionAttempt(0);
-    }
-
-    private void verifyConnectionAttempt(int attempt) {
-        if (connectedApp == null || commandService == null) {
-            onConnectFailed("CommandService 未绑定");
+    private void bindHostService(String packageName) {
+        if (hostBindRequested) {
             return;
         }
-        InjectedConnectionVerifier.VerifyResult result = InjectedConnectionVerifier.verifyForConnect(
-                commandService, serviceBinder, mainPidsBeforeBind);
+        hostBindRequested = true;
+        Intent intent = ApiConstant.createServiceIntent(packageName, ApiConstant.HostServiceName);
+        boolean bound = bindService(intent, hostServiceConnection, Context.BIND_AUTO_CREATE);
+        if (!bound) {
+            onConnectFailed("HostService bindService 返回 false，请确认目标应用已重新注入");
+        }
+    }
+
+    private void bindCommandService(String packageName) {
+        if (commandBindRequested) {
+            return;
+        }
+        commandBindRequested = true;
+        Intent intent = ApiConstant.createServiceIntent(packageName, ApiConstant.CommandServiceName);
+        boolean bound = bindService(intent, aidlConnection, Context.BIND_AUTO_CREATE);
+        if (!bound) {
+            onConnectFailed("CommandService bindService 返回 false，请确认目标应用已重新注入");
+        }
+    }
+
+    @Nullable
+    private ICommandService getActiveService() {
+        return serviceFacade != null ? serviceFacade : commandService;
+    }
+
+    private void scheduleVerifySession() {
+        int session = ++verifySessionId;
+        long delay = AppPrefs.isConnectViaCommandService(this)
+                ? VERIFY_INITIAL_DELAY_COMMAND
+                : VERIFY_INITIAL_DELAY_HOST;
+        mainHandler.postDelayed(() -> verifyConnectionAttempt(0, session), delay);
+    }
+
+    private void cancelVerifySession() {
+        verifySessionId++;
+    }
+
+    private long verifyRetryDelayMs() {
+        return AppPrefs.isConnectViaCommandService(this)
+                ? VERIFY_RETRY_MS_COMMAND
+                : VERIFY_RETRY_MS_HOST;
+    }
+
+    private void verifyConnectionAttempt(int attempt, int session) {
+        if (session != verifySessionId || !connecting) {
+            return;
+        }
+        if (connectedApp == null) {
+            onConnectFailed("目标应用已取消");
+            return;
+        }
+        boolean dualMode = AppPrefs.isConnectViaCommandService(this);
+        InjectedConnectionVerifier.VerifyResult result;
+        if (dualMode) {
+            if (hostService == null || commandService == null
+                    || hostServiceBinder == null || serviceBinder == null
+                    || !hostServiceBinder.pingBinder() || !serviceBinder.pingBinder()) {
+                onConnectFailed("双绑定未完成或 Binder 已失效");
+                return;
+            }
+            result = InjectedConnectionVerifier.verifyDualForConnect(
+                    hostService, hostServiceBinder, commandService, serviceBinder, mainPidsBeforeBind);
+        } else {
+            ICommandService service = commandService;
+            IBinder binder = serviceBinder;
+            if (service == null || binder == null || !binder.pingBinder()) {
+                onConnectFailed("目标服务未绑定或 Binder 已失效");
+                return;
+            }
+            result = InjectedConnectionVerifier.verifyForConnect(
+                    service, binder, mainPidsBeforeBind);
+        }
+        if (session != verifySessionId || !connecting) {
+            return;
+        }
         if (result.success) {
-            connectionSnapshot = InjectedConnectionVerifier.ConnectionSnapshot.capture(commandService);
+            if (dualMode) {
+                serviceFacade = new InjectServiceFacade(hostService, commandService);
+                connectionSnapshot = InjectedConnectionVerifier.ConnectionSnapshot.captureDual(
+                        hostService, commandService);
+            } else {
+                serviceFacade = null;
+                connectionSnapshot = InjectedConnectionVerifier.ConnectionSnapshot.capture(commandService);
+            }
             if (connectionSnapshot == null) {
                 onConnectFailed(InjectedConnectionVerifier.Failure.SNAPSHOT_CAPTURE_FAILED.message);
                 return;
@@ -587,14 +713,15 @@ public class FloatingConnectService extends Service {
             connecting = false;
             startConnectionWatchdog();
             showConnectedView();
-            LuaScriptRunner.runDefaultScriptIfAny(this, commandService, connectedApp.packageName);
+            LuaScriptRunner.runDefaultScriptIfAny(this, getActiveService(), connectedApp.packageName);
             return;
         }
-        if (attempt + 1 < VERIFY_MAX_ATTEMPTS) {
-            Log.d(TAG, "连接重试 " + (attempt + 1) + "/" + VERIFY_MAX_ATTEMPTS
+        if (attempt + 1 < verifyMaxAttempts()) {
+            Log.d(TAG, "连接重试 " + (attempt + 1) + "/" + verifyMaxAttempts()
                     + ": " + result.failure.message);
             retryPrepareConnection(result.failure, attempt);
-            mainHandler.postDelayed(() -> verifyConnectionAttempt(attempt + 1), VERIFY_RETRY_MS);
+            long retryDelay = verifyRetryDelayMs();
+            mainHandler.postDelayed(() -> verifyConnectionAttempt(attempt + 1, session), retryDelay);
             return;
         }
         onConnectFailed(result.failure.message);
@@ -628,6 +755,7 @@ public class FloatingConnectService extends Service {
 
     private void onConnectFailed(String reason) {
         Log.w(TAG, "连接失败: " + reason);
+        cancelVerifySession();
         connecting = false;
         stopConnectionWatchdog();
         mainPidsBeforeBind = java.util.Collections.emptySet();
@@ -639,10 +767,12 @@ public class FloatingConnectService extends Service {
     }
 
     private void onConnectionLost() {
-        if (connectedApp == null && connectionSnapshot == null && commandService == null) {
+        if (connectedApp == null && connectionSnapshot == null
+                && commandService == null && hostService == null) {
             return;
         }
         Log.i(TAG, "连接已断开，回到应用列表");
+        cancelVerifySession();
         connecting = false;
         stopConnectionWatchdog();
         mainPidsBeforeBind = java.util.Collections.emptySet();
@@ -668,8 +798,14 @@ public class FloatingConnectService extends Service {
         if (connectedApp == null) {
             return false;
         }
-        InjectedConnectionVerifier.VerifyResult result = InjectedConnectionVerifier.verifyForWatchdog(
-                commandService, serviceBinder, connectionSnapshot);
+        InjectedConnectionVerifier.VerifyResult result;
+        if (AppPrefs.isConnectViaCommandService(this) && hostService != null && commandService != null) {
+            result = InjectedConnectionVerifier.verifyDualForWatchdog(
+                    hostService, hostServiceBinder, commandService, serviceBinder, connectionSnapshot);
+        } else {
+            result = InjectedConnectionVerifier.verifyForWatchdog(
+                    commandService, serviceBinder, connectionSnapshot);
+        }
         if (!result.success) {
             Log.w(TAG, "心跳检测断开: " + result.failure.message);
         }
@@ -697,30 +833,53 @@ public class FloatingConnectService extends Service {
         }
         if (failure == InjectedConnectionVerifier.Failure.AIDL_NOT_CONNECTED
                 || failure == InjectedConnectionVerifier.Failure.TEST_EMPTY
-                || failure == InjectedConnectionVerifier.Failure.MAIN_PID_INVALID) {
-            if (attempt == 2 || attempt == 6 || attempt == 10) {
+                || failure == InjectedConnectionVerifier.Failure.MAIN_PID_INVALID
+                || failure == InjectedConnectionVerifier.Failure.AIDL_PID_INVALID) {
+            if (attempt == 1 || attempt == 4 || attempt == 8 || attempt == 12) {
                 prepareTargetForConnect(connectedApp.packageName);
             }
         }
     }
 
     private void releaseServiceBinder() {
+        if (hostServiceBinder != null) {
+            try {
+                hostServiceBinder.unlinkToDeath(hostDeathRecipient, 0);
+            } catch (Exception ignored) {
+            }
+            hostServiceBinder = null;
+        }
         if (serviceBinder != null) {
             try {
-                serviceBinder.unlinkToDeath(deathRecipient, 0);
+                serviceBinder.unlinkToDeath(commandDeathRecipient, 0);
             } catch (Exception ignored) {
             }
             serviceBinder = null;
         }
+        hostService = null;
         commandService = null;
+        serviceFacade = null;
     }
 
     private void unbindTargetService() {
+        cancelVerifySession();
+        hostBindRequested = false;
+        commandBindRequested = false;
         releaseServiceBinder();
         try {
-            unbindService(connection);
+            unbindService(hostServiceConnection);
         } catch (Exception ignored) {
         }
+        try {
+            unbindService(aidlConnection);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private int verifyMaxAttempts() {
+        return AppPrefs.isConnectViaCommandService(this)
+                ? VERIFY_MAX_ATTEMPTS_COMMAND
+                : VERIFY_MAX_ATTEMPTS;
     }
 
     private void returnToMain() {

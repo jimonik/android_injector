@@ -38,6 +38,14 @@ public class SettingsFragment extends Fragment {
         bind.switchAutoFloating.setOnCheckedChangeListener((buttonView, isChecked) ->
                 AppPrefs.setAutoStartFloating(requireContext(), isChecked));
 
+        refreshConnectModeUi();
+        bind.radioConnectMode.setOnCheckedChangeListener((group, checkedId) -> {
+            boolean viaCommand = checkedId == bind.radioConnectCommand.getId();
+            AppPrefs.setConnectViaCommandService(requireContext(), viaCommand);
+            String mode = viaCommand ? "子进程 CommandService" : "主进程 HostService";
+            Toast.makeText(requireContext(), "已切换为 " + mode + "，下次连接生效", Toast.LENGTH_SHORT).show();
+        });
+
         bind.btnStartFloatingNow.setOnClickListener(v -> {
             if (requireActivity() instanceof MainActivity) {
                 ((MainActivity) requireActivity()).startFloatingConnect();
@@ -58,6 +66,7 @@ public class SettingsFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        refreshConnectModeUi();
         refreshDefaultScriptLabel();
     }
 
@@ -65,6 +74,17 @@ public class SettingsFragment extends Fragment {
     public void onDestroyView() {
         super.onDestroyView();
         bind = null;
+    }
+
+    private void refreshConnectModeUi() {
+        if (bind == null) {
+            return;
+        }
+        if (AppPrefs.isConnectViaCommandService(requireContext())) {
+            bind.radioConnectCommand.setChecked(true);
+        } else {
+            bind.radioConnectHost.setChecked(true);
+        }
     }
 
     private void refreshDefaultScriptLabel() {

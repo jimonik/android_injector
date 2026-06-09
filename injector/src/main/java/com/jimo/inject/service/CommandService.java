@@ -23,12 +23,14 @@ public class CommandService extends Service {
     private static final String TAG = ConnectLog.TAG;
     private ICommandService service;
     private IBinder ibinder;
+    private boolean bindingHost;
     private final IBinder.DeathRecipient hostDeathRecipient = this::clearHostConnection;
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
             clearHostConnection();
             ibinder = binder;
+            bindingHost = true;
             Log.i(TAG, "宿主的ipc other进程 连接上了 宿主进程");
             service = ICommandService.Stub.asInterface(binder);
             try {
@@ -60,11 +62,23 @@ public class CommandService extends Service {
     }
 
     private void bindHostServiceIfNeeded() {
+        if (service != null && ibinder != null && ibinder.pingBinder()) {
+            return;
+        }
         Intent intent = ApiConstant.createServiceIntent(getPackageName(), ApiConstant.HostServiceName);
         try {
-            boolean bound = bindService(intent, connection, Context.BIND_AUTO_CREATE);
+            try {
+                startService(intent);
+                Log.i(TAG, "startHostService: pkg=" + getPackageName());
+            } catch (Exception e) {
+                Log.w(TAG, "startHostService: " + e.getMessage());
+            }
+            int flags = Context.BIND_AUTO_CREATE | Context.BIND_IMPORTANT;
+            boolean bound = bindService(intent, connection, flags);
+            bindingHost = bound;
             Log.i(TAG, "bindHostServiceIfNeeded: bound=" + bound + " pkg=" + getPackageName());
         } catch (Exception e) {
+            bindingHost = false;
             Log.w(TAG, "bindHostServiceIfNeeded failed: " + e.getMessage());
         }
     }
@@ -89,6 +103,14 @@ public class CommandService extends Service {
         }
         ibinder = null;
         service = null;
+        bindingHost = false;
+    }
+
+    private ICommandService connectedHost() {
+        if (service != null && ibinder != null && ibinder.pingBinder()) {
+            return service;
+        }
+        return null;
     }
 
     private boolean isMainProcessAlive(int pid) {
@@ -126,8 +148,13 @@ public class CommandService extends Service {
 
         @Override
         public String test() throws RemoteException {
+            ICommandService host = connectedHost();
+            if (host == null) {
+                bindHostServiceIfNeeded();
+                return "";
+            }
             try {
-                return service.test();
+                return host.test();
             } catch (RemoteException e) {
                 return "";
             }
@@ -148,18 +175,21 @@ public class CommandService extends Service {
             }
             try {
                 int hostPid = service.getPid();
-                if (!isMainProcessAlive(hostPid)) {
-                    Log.i(TAG, "isAidlConnectApp: 主进程不存在 pid=" + hostPid);
-                    clearHostConnection();
+                if (hostPid <= 0) {
+                    Log.i(TAG, "isAidlConnectApp: 主进程 pid 无效");
                     return false;
                 }
                 String testResult = service.test();
                 boolean alive = testResult != null && !testResult.isEmpty();
                 if (!alive) {
-                    Log.i(TAG, "isAidlConnectApp: 主进程无响应");
+                    Log.i(TAG, "isAidlConnectApp: 主进程无响应 pid=" + hostPid);
                     clearHostConnection();
+                    return false;
                 }
-                return alive;
+                if (!isMainProcessAlive(hostPid)) {
+                    Log.w(TAG, "isAidlConnectApp: 进程名校验未通过 pid=" + hostPid + "，test 正常仍视为已连接");
+                }
+                return true;
             } catch (RemoteException e) {
                 Log.i(TAG, "isAidlConnectApp: 主进程 IPC 异常");
                 clearHostConnection();
@@ -189,8 +219,13 @@ public class CommandService extends Service {
 
         @Override
         public int getPid()  {
+            ICommandService host = connectedHost();
+            if (host == null) {
+                bindHostServiceIfNeeded();
+                return -1;
+            }
             try {
-                return service.getPid();
+                return host.getPid();
             } catch (RemoteException e) {
                 return -1;
             }

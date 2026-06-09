@@ -11,6 +11,7 @@ public final class AppPrefs {
 
     private static final String NAME = "app_settings";
     private static final String KEY_AUTO_START_FLOATING = "auto_start_floating";
+    private static final String KEY_CONNECT_VIA_COMMAND = "connect_via_command_service";
     private static final String KEY_DEFAULT_SCRIPT = "default_script_path";
     private static final String KEY_DEFAULT_SCRIPT_REF = "default_script_ref";
 
@@ -27,6 +28,15 @@ public final class AppPrefs {
 
     public static void setAutoStartFloating(Context context, boolean enabled) {
         prefs(context).edit().putBoolean(KEY_AUTO_START_FLOATING, enabled).apply();
+    }
+
+    /** false=主进程 HostService（默认），true=子进程 CommandService */
+    public static boolean isConnectViaCommandService(Context context) {
+        return prefs(context).getBoolean(KEY_CONNECT_VIA_COMMAND, false);
+    }
+
+    public static void setConnectViaCommandService(Context context, boolean viaCommand) {
+        prefs(context).edit().putBoolean(KEY_CONNECT_VIA_COMMAND, viaCommand).apply();
     }
 
     @Nullable

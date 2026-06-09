@@ -92,6 +92,24 @@ public final class InjectedConnectionVerifier {
                 return null;
             }
         }
+
+        @Nullable
+        public static ConnectionSnapshot captureDual(@Nullable ICommandService hostService,
+                                                     @Nullable ICommandService commandService) {
+            if (hostService == null || commandService == null) {
+                return null;
+            }
+            try {
+                int mainPid = hostService.getPid();
+                int aidlPid = commandService.getAidlPid();
+                if (mainPid <= 0 || aidlPid <= 0 || aidlPid == mainPid) {
+                    return null;
+                }
+                return new ConnectionSnapshot(mainPid, aidlPid);
+            } catch (RemoteException e) {
+                return null;
+            }
+        }
     }
 
     private InjectedConnectionVerifier() {
@@ -134,10 +152,91 @@ public final class InjectedConnectionVerifier {
         return verify(service, binder, null, mainPidsBeforeBind, false);
     }
 
+    public static VerifyResult verifyDualForConnect(@Nullable ICommandService hostService,
+                                                    @Nullable IBinder hostBinder,
+                                                    @Nullable ICommandService commandService,
+                                                    @Nullable IBinder commandBinder,
+                                                    @Nullable Set<Integer> mainPidsBeforeBind) {
+        return verifyDual(hostService, hostBinder, commandService, commandBinder,
+                null, mainPidsBeforeBind, false);
+    }
+
     public static VerifyResult verifyForWatchdog(@Nullable ICommandService service,
                                                   @Nullable IBinder binder,
                                                   @Nullable ConnectionSnapshot snapshot) {
         return verify(service, binder, snapshot, null, true);
+    }
+
+    public static VerifyResult verifyDualForWatchdog(@Nullable ICommandService hostService,
+                                                     @Nullable IBinder hostBinder,
+                                                     @Nullable ICommandService commandService,
+                                                     @Nullable IBinder commandBinder,
+                                                     @Nullable ConnectionSnapshot snapshot) {
+        return verifyDual(hostService, hostBinder, commandService, commandBinder,
+                snapshot, null, true);
+    }
+
+    private static VerifyResult verifyDual(@Nullable ICommandService hostService,
+                                           @Nullable IBinder hostBinder,
+                                           @Nullable ICommandService commandService,
+                                           @Nullable IBinder commandBinder,
+                                           @Nullable ConnectionSnapshot snapshot,
+                                           @Nullable Set<Integer> mainPidsBeforeBind,
+                                           boolean requireActiveTask) {
+        if (hostService == null || commandService == null) {
+            return logFail(Failure.SERVICE_NULL, null);
+        }
+        if (hostBinder != null && !hostBinder.pingBinder()) {
+            return logFail(Failure.BINDER_DEAD, "HostService Binder 已失效");
+        }
+        if (commandBinder != null && !commandBinder.pingBinder()) {
+            return logFail(Failure.BINDER_DEAD, "CommandService Binder 已失效");
+        }
+        try {
+            int mainPid = hostService.getPid();
+            int aidlPid = commandService.getAidlPid();
+            if (mainPid <= 0) {
+                return logFail(Failure.MAIN_PID_INVALID, "mainPid=" + mainPid);
+            }
+            if (aidlPid <= 0) {
+                return logFail(Failure.AIDL_PID_INVALID, "aidlPid=" + aidlPid);
+            }
+            if (aidlPid == mainPid) {
+                return logFail(Failure.AIDL_PID_INVALID, "aidlPid=" + aidlPid + " mainPid=" + mainPid);
+            }
+            if (requireActiveTask && !isAppTaskActiveSafe(hostService)) {
+                return logFail(Failure.TASK_INACTIVE, "isAppTaskActive=false");
+            }
+            if (snapshot != null) {
+                if (mainPid != snapshot.mainPid) {
+                    return logFail(Failure.PID_SNAPSHOT_CHANGED,
+                            "expect main=" + snapshot.mainPid + " actual main=" + mainPid);
+                }
+                if (aidlPid != snapshot.aidlPid) {
+                    return logFail(Failure.PID_SNAPSHOT_CHANGED,
+                            "expect aidl=" + snapshot.aidlPid + " actual aidl=" + aidlPid);
+                }
+            }
+            if (mainPidsBeforeBind != null && !mainPidsBeforeBind.isEmpty()
+                    && !mainPidsBeforeBind.contains(mainPid)) {
+                return logFail(Failure.MAIN_PID_NOT_MATCH,
+                        "mainPid=" + mainPid + " snapshot=" + mainPidsBeforeBind);
+            }
+            String testResult = hostService.test();
+            if (testResult == null || testResult.isEmpty()) {
+                return logFail(Failure.TEST_EMPTY, null);
+            }
+            Log.d(TAG, "verify ok (dual): mainPid=" + mainPid + " aidlPid=" + aidlPid
+                    + " requireTask=" + requireActiveTask
+                    + " testLen=" + testResult.length());
+            return VerifyResult.ok();
+        } catch (DeadObjectException e) {
+            return logFail(Failure.REMOTE_ERROR, "DeadObject: " + e.getMessage());
+        } catch (RemoteException e) {
+            return logFail(Failure.REMOTE_ERROR, e.getMessage());
+        } catch (RuntimeException e) {
+            return logFail(Failure.REMOTE_ERROR, e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
     }
 
     private static VerifyResult verify(@Nullable ICommandService service,
@@ -152,19 +251,20 @@ public final class InjectedConnectionVerifier {
             return logFail(Failure.BINDER_DEAD, null);
         }
         try {
-            int mainPid = service.getPid();
-            if (mainPid <= 0) {
-                return logFail(Failure.MAIN_PID_INVALID, "mainPid=" + mainPid);
-            }
             int aidlPid = service.getAidlPid();
             boolean directHost = aidlPid <= 0;
             if (!directHost) {
                 if (!service.isAidlConnectApp()) {
                     return logFail(Failure.AIDL_NOT_CONNECTED, "isAidlConnectApp=false");
                 }
-                if (aidlPid == mainPid) {
-                    return logFail(Failure.AIDL_PID_INVALID, "aidlPid=" + aidlPid + " mainPid=" + mainPid);
-                }
+            }
+            int mainPid = service.getPid();
+            if (mainPid <= 0) {
+                return logFail(directHost ? Failure.MAIN_PID_INVALID : Failure.AIDL_NOT_CONNECTED,
+                        "mainPid=" + mainPid);
+            }
+            if (!directHost && aidlPid == mainPid) {
+                return logFail(Failure.AIDL_PID_INVALID, "aidlPid=" + aidlPid + " mainPid=" + mainPid);
             }
             if (requireActiveTask && !isAppTaskActiveSafe(service)) {
                 return logFail(Failure.TASK_INACTIVE, "isAppTaskActive=false");
@@ -196,6 +296,8 @@ public final class InjectedConnectionVerifier {
             return logFail(Failure.REMOTE_ERROR, "DeadObject: " + e.getMessage());
         } catch (RemoteException e) {
             return logFail(Failure.REMOTE_ERROR, e.getMessage());
+        } catch (RuntimeException e) {
+            return logFail(Failure.REMOTE_ERROR, e.getClass().getSimpleName() + ": " + e.getMessage());
         }
     }
 

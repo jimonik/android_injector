@@ -51,22 +51,47 @@
 |------|------|
 | 悬浮球 + 可缩放面板 | `FloatingConnectService`，边缘/角落拖动调节大小，比例写入 `SharedPreferences` |
 | 已注入应用列表 | 通过 `CommandService` Manifest 声明检测，不再改 `versionName` |
-| 连接校验 | `InjectedConnectionVerifier`：Binder `ping`、`test()`、PID 快照、任务栈检测 |
+| 连接方式切换 | 设置页可选 **主进程直连**（默认）或 **子进程双绑定**（`AppPrefs` / `InjectConnectMode`） |
+| 连接校验 | `InjectedConnectionVerifier`：Binder `ping`、`test()`、PID 快照、任务栈检测；子进程模式用 `verifyDualForConnect` |
 | 断开检测 | 心跳轮询 + `linkToDeath`；从最近任务划掉目标应用时通过 `isAppTaskActive()` 判断 |
-| 直连主进程 | 控制端 **直接 `bindService(HostService)`**（主进程），绕过 `:other` 中 CommandService 无法绑定主进程的问题 |
-| 统一日志 | Tag：`FloatingConnect`（含注入端 `CommandService` 与 JNI `LOGI`） |
+| 子进程双绑定 | 荣耀/华为等机型上 `:other` 无法可靠绑定主进程，控制端同时绑 `HostService` + `CommandService`，`InjectServiceFacade` 合并 IPC |
+| 统一日志 | Tag：`FloatingConnect`（含注入端 Service 与 JNI `LOGI`） |
 | 返回主页面 | 列表底栏按钮：关闭悬浮面板与悬浮球并回到 `MainActivity` |
+| 一键构建 | `./build.sh` 自动检测 JBR、`assembleDebug`、安装到已连接设备 |
 
-### 连接架构（当前推荐）
+### 连接架构
+
+设置页提供两种模式（`fragment_settings.xml`）：
+
+#### 模式 A：主进程直连（默认，推荐）
 
 ```
 控制端 App
     └── bindService(显式 ComponentName → HostService)   // 主进程，完整 AIDL
             └── AlguiNativeMemTool (libAlgui.so)
+```
 
-目标 APK（注入后）
-    ├── HostService      主进程，内存读写实际执行处
-    └── CommandService   :other 进程，可选；控制端不再依赖其转发
+- `get_pid()` = 主进程 PID
+- `get_aidl_pid()` = **-1**（正常，表示未走子进程通道）
+
+#### 模式 B：子进程双绑定
+
+```
+控制端 App
+    ├── bindService(HostService)        // 主进程：内存读写、test() 等全部 IPC
+    └── bindService(CommandService)     // :other 子进程：仅 getAidlPid()
+            └── InjectServiceFacade 合并后交给 Lua / 脚本
+```
+
+- 不再依赖 `CommandService` 内部转发到 `HostService`（该链路在荣耀 Android 15 等机型上长期 `isAidlConnectApp=false`）
+- `get_pid()` = 主进程 PID（来自 HostService）
+- `get_aidl_pid()` = **:other 子进程正数 PID**（来自 CommandService）
+
+目标 APK（注入后）：
+
+```
+├── HostService      主进程，内存读写实际执行处
+└── CommandService   :other 进程，对外暴露 AIDL（检测是否已注入 + 子进程 PID）
 ```
 
 绑定必须使用 **显式 Intent**（`ApiConstant.createServiceIntent`）。Android 8+ 隐式 Service Intent 在荣耀/华为等机型上会静默失败。
@@ -81,15 +106,19 @@ adb logcat -s FloatingConnect
 
 | 日志 | 含义 |
 |------|------|
-| `verify fail: AIDL_NOT_CONNECTED` | 仍在走 CommandService 或 HostService 未起来 |
+| `主进程 HostService 绑定成功` | 主进程 IPC 已就绪（两种模式都需要） |
+| `子进程 CommandService 绑定成功` | 子进程模式第二步完成 |
+| `verify ok (dual): mainPid=... aidlPid=...` | 子进程双绑定校验通过 |
+| `verify ok: mainPid=... aidlPid=-1` | 主进程直连校验通过 |
+| `verify fail: AIDL_NOT_CONNECTED` | 旧版单绑 CommandService 且内部转发失败；请升级 app 并改用双绑定 |
 | `verify fail: TEST_EMPTY` | 主进程 native `test()` 无返回，检查 `libAlgui.so` 是否加载 |
 | `verify fail: TASK_INACTIVE` | 目标已从最近任务移除（预期断开） |
-| `HostService 绑定成功` | 直连主进程成功 |
+| `双绑定未完成或 Binder 已失效` | HostService 或 CommandService 有一路未绑上 |
 
 ### 已知限制与未完全验证项
 
 1. **目标应用必须先能正常启动**；连接前会尝试 `getLaunchIntentForPackage` 唤醒界面。
-2. **`:other` 进程与主进程绑定** 在部分机型上不可靠，故控制端改为直连 `HostService`。
+2. **注入端 `CommandService` → `HostService` 进程内绑定** 在部分机型上不可靠；子进程模式已由控制端双绑定规避，无需依赖该链路。
 3. **C++ 内存修改链路（搜索 / 写入 / 冻结）** 在悬浮连接场景下 **尚未做完整的端到端验收**：
    - JNI 与 `memory.cpp` 在直装进程内已有实现与 fallback（`process_vm_readv` 等）；
    - 但在「注入第三方 APK + 悬浮窗连接 + 实际游戏/邮箱进程」路径上，仍需用 `ConnectActivity` 或后续 UI 逐项验证搜索、改值、冻结是否成功。
@@ -497,7 +526,10 @@ private void startFreezeThread() {
 git clone <项目地址>
 cd android_injector
 
-# 编译控制端（会自动编译对应 buildType 的 injector 并解压 dex/so 到 assets）
+# 推荐：一键构建 injector + app 并安装到已连接设备（自动使用 Android Studio JBR）
+./build.sh
+
+# 或手动编译控制端（会自动编译对应 buildType 的 injector 并解压 dex/so 到 assets）
 ./gradlew :app:assembleDebug
 # 或
 ./gradlew :app:assembleRelease
@@ -543,9 +575,11 @@ adb install output.apk
 
 ### 5. 连接目标应用
 
-1. 打开控制端 APP
-2. 点击 "连接 AIDL" → 选择已注入的目标应用
-3. 等待连接成功（显示两个进程的 PID）
+1. 打开控制端 APP，在 **设置** 中选择连接方式（默认「主进程直连」；需要 `get_aidl_pid` 正数时选「子进程 CommandService」）
+2. 悬浮窗或「连接 AIDL」→ 选择已注入的目标应用
+3. 等待连接成功：
+   - 主进程直连：`mainPid=...`，`get_aidl_pid=-1`
+   - 子进程双绑定：`mainPid=... aidlPid=...`（两者均为正数且不同）
 
 ### 6. 执行内存操作
 
@@ -1158,7 +1192,7 @@ adb shell ps -A | grep <包名>
 adb shell dumpsys activity services | grep jimo.inject
 ```
 
-成功时应出现 `HostService 绑定成功` 与 `连接成功: <包名> mainPid=...`。
+成功时应出现 `主进程 HostService 绑定成功` 与 `连接成功: <包名> mainPid=...`；子进程模式还需 `子进程 CommandService 绑定成功` 与 `verify ok (dual)`。
 
 ### 3. 内存搜索返回空数组？
 
